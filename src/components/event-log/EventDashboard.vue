@@ -4,6 +4,7 @@ import BarList from '@/components/charts/BarList.vue'
 import StatTile from '@/components/charts/StatTile.vue'
 import EventHeatGrid from '@/components/event-log/EventHeatGrid.vue'
 import EventItemLine from '@/components/event-log/EventItemLine.vue'
+import EventTicketList from '@/components/event-log/EventTicketList.vue'
 import { errorMessage } from '@/lib/api'
 import { cellText } from '@/lib/event-log'
 import { formatDateTime } from '@/lib/format'
@@ -54,6 +55,18 @@ watch(() => props.weekStart, () => {
 
 const days = computed(() => daysOf(props.weekStart))
 const known = computed(() => new Set(data.value?.tickets?.knownTicketNos ?? []))
+
+/**
+ * ตัวเลข Ticket — null = ไม่มีสิทธิ์หน้า tickets หรือ BE ยังเป็นรุ่นก่อนแยกกลุ่ม (ไม่มี list) ซ่อนทั้งหมด ไม่พัง
+ * กลุ่ม major = NOC ติด Priority 00 · vip = SA1/SA2 ที่เหลือ (กติกาอยู่ BE ticketStats)
+ */
+const tk = computed(() => {
+  const t = data.value?.tickets
+  return t && Array.isArray(t.list) ? t : null
+})
+const majorRows = computed(() => (tk.value?.list ?? []).filter((r) => r.major)
+  .sort((a, b) => a.severity.localeCompare(b.severity) || a.openedAt.localeCompare(b.openedAt)))
+const vipRows = computed(() => (tk.value?.list ?? []).filter((r) => !r.major))
 const codeOf = computed(() => new Map(data.value?.provinces.map((p) => [p.id, p.code]) ?? []))
 const categoryLabel = computed(() => data.value?.categories.find((c) => c.id === category.value)?.label ?? null)
 
@@ -83,7 +96,7 @@ const missing = computed(() => (data.value ? data.value.totals.due - data.value.
 
 /** Ticket ในระบบเก่ากว่าสัปดาห์ที่ดู = ตัวเลขยังไม่ครบ */
 const ticketStale = computed(() => {
-  const t = data.value?.tickets
+  const t = tk.value
   if (!t) return false
   const end = data.value!.today < addDays(props.weekStart, 6) ? data.value!.today : addDays(props.weekStart, 6)
   return !t.lastOpenedAt || new Date(t.lastOpenedAt).toLocaleDateString('sv-SE', { timeZone: 'Asia/Bangkok' }) < end
@@ -91,7 +104,7 @@ const ticketStale = computed(() => {
 
 type ProvinceCard = {
   id: number; code: string; nameTh: string; items: EventItem[]; eventDays: number; recorded: number; due: number
-  ticket: { sa1: number; sa2: number; downMin: number } | null
+  ticket: { major: number; vip: number } | null
 }
 const cards = computed<ProvinceCard[]>(() => {
   const d = data.value
@@ -103,7 +116,7 @@ const cards = computed<ProvinceCard[]>(() => {
     eventDays: eventCells.value.filter((c) => c.provinceId === p.id).length,
     recorded: d.cells.filter((c) => c.provinceId === p.id).length,
     due,
-    ticket: d.tickets?.byProvince[p.id] ?? null,
+    ticket: tk.value?.byProvince[p.id] ?? null,
   }))
 })
 const busyCards = computed(() => cards.value.filter((c) => c.items.length))
@@ -128,9 +141,8 @@ const detailCell = computed(() => {
   return province ? { province, date: x.date, cell, labels } : null
 })
 
-function ticketText(t: { sa1: number; sa2: number; downMin: number }): string {
-  return [t.sa1 ? `SA1 ${t.sa1}` : '', t.sa2 ? `SA2 ${t.sa2}` : '', t.downMin ? `ดาวน์ ${fmtDowntimeTotal(t.downMin)}` : '']
-    .filter(Boolean).join(' · ')
+function ticketText(t: { major: number; vip: number }): string {
+  return [t.major ? `SA กระทบวงกว้าง ${t.major}` : '', t.vip ? `SA ไซต์ VIP/HSP ${t.vip}` : ''].filter(Boolean).join(' · ')
 }
 </script>
 
@@ -156,7 +168,7 @@ function ticketText(t: { sa1: number; sa2: number; downMin: number }): string {
       <p class="mt-1 whitespace-pre-line">{{ data.weekNote }}</p>
     </div>
 
-    <div class="grid grid-cols-2 gap-3 md:grid-cols-3" :class="data.tickets ? 'xl:grid-cols-6' : ''">
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3" :class="tk ? 'xl:grid-cols-6' : ''">
       <StatTile
         label="วันที่มีเหตุ (จังหวัด × วัน)" :value="eventCells.length" :hint="eventHint"
         :diff="canCompare ? data.totals.events - data.prev.events : undefined"
@@ -172,16 +184,41 @@ function ticketText(t: { sa1: number; sa2: number; downMin: number }): string {
         label="บันทึกแล้ว" :value="`${data.totals.recorded}/${data.totals.due}`"
         :hint="missing ? `ยังขาด ${missing} ช่อง${running ? ' (นับถึงวันนี้)' : ''}` : 'ครบทุกช่อง'"
       />
-      <template v-if="data.tickets">
-        <StatTile label="Ticket SA1" :value="data.tickets.sa1.toLocaleString()" hint="เปิดในสัปดาห์นี้ 15 จังหวัด" />
-        <StatTile label="Ticket SA2" :value="data.tickets.sa2.toLocaleString()" hint="เปิดในสัปดาห์นี้ 15 จังหวัด" />
-        <StatTile label="เวลาดาวน์ SA1+SA2" :value="fmtDowntimeTotal(data.tickets.downMin)" hint="รวมทุกใบที่เปิดในสัปดาห์" />
+      <template v-if="tk">
+        <StatTile
+          label="SA1/SA2 กระทบวงกว้าง" :value="(tk.major.sa1 + tk.major.sa2).toLocaleString()"
+          :hint="`SA1 ${tk.major.sa1} · SA2 ${tk.major.sa2} · NOC ติด Priority 00`"
+        />
+        <StatTile
+          label="เวลากู้คืนรวม (กระทบวงกว้าง)" :value="fmtDowntimeTotal(tk.major.downMin)"
+          :hint="tk.major.unrestored ? `ไม่ทราบเวลากู้คืน ${tk.major.unrestored} ใบ (ไม่นับรวม)` : 'จากเวลาเปิดถึงเวลากู้คืน'"
+        />
+        <StatTile
+          label="SA ไซต์ VIP/HSP" :value="(tk.vip.sa1 + tk.vip.sa2).toLocaleString()"
+          :hint="`SA1 ${tk.vip.sa1} · SA2 ${tk.vip.sa2} · จาก ${tk.vip.sites} สถานี`"
+        />
       </template>
     </div>
-    <p v-if="data.tickets && ticketStale" class="mt-2 text-xs text-base-content/70">
-      ⚠ Ticket ในระบบมีถึง {{ formatDateTime(data.tickets.lastOpenedAt) }} ยังไม่ครบสัปดาห์นี้ — ตัวเลข SA1/SA2/เวลาดาวน์ต่ำกว่าจริงจนกว่าจะนำเข้าไฟล์ล่าสุด
+    <p v-if="tk && ticketStale" class="mt-2 text-xs text-base-content/70">
+      ⚠ Ticket ในระบบมีถึง {{ formatDateTime(tk.lastOpenedAt) }} ยังไม่ครบสัปดาห์นี้ — ตัวเลข Ticket ต่ำกว่าจริงจนกว่าจะนำเข้าไฟล์ล่าสุด
     </p>
-    <p v-if="data.tickets && categoryLabel" class="mt-2 text-xs text-base-content/70">ตัวเลข Ticket ไม่ถูกกรองตามหมวด</p>
+    <p v-if="tk && categoryLabel" class="mt-2 text-xs text-base-content/70">ตัวเลข Ticket ไม่ถูกกรองตามหมวด</p>
+
+    <section v-if="tk" class="mt-4 rounded-lg border border-base-300 bg-base-100 p-4 min-w-0">
+      <h3 class="text-sm font-semibold">Ticket SA1/SA2 กระทบวงกว้าง</h3>
+      <p class="mb-2 text-xs opacity-60">ใบที่ NOC ติด Priority "00) SA1&amp;SA2 Priority" · เปิดในสัปดาห์นี้ 15 จังหวัด · เรียง SA1 ก่อน · กดเลข Ticket เปิดในแท็บใหม่</p>
+      <EventTicketList :rows="majorRows" :code-of="codeOf" empty-text="ไม่มี SA1/SA2 กระทบวงกว้างในสัปดาห์นี้" />
+
+      <details class="mt-4 border-t border-base-300 pt-3">
+        <summary class="cursor-pointer text-sm font-semibold">
+          SA ไซต์ VIP/HSP {{ vipRows.length.toLocaleString() }} ใบ <span class="font-normal opacity-70">จาก {{ tk.vip.sites }} สถานี · กดเพื่อดูรายใบ</span>
+        </summary>
+        <p class="mt-1 mb-2 text-xs opacity-60">SA1/SA2 ที่ NOC ไม่ได้ติด Priority 00 — ส่วนใหญ่เป็นไซต์ VIP/HSP/Event ดับไซต์เดียว ไซต์เดิมเปิดซ้ำได้หลายใบ · เรียงตามเวลาเปิด</p>
+        <div class="max-h-[60vh] overflow-y-auto">
+          <EventTicketList :rows="vipRows" :code-of="codeOf" empty-text="ไม่มีในสัปดาห์นี้" />
+        </div>
+      </details>
+    </section>
 
     <div class="mt-4 grid gap-4 lg:grid-cols-5">
       <section class="rounded-lg border border-base-300 bg-base-100 p-4 min-w-0 lg:col-span-3">

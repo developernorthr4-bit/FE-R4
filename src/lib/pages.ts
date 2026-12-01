@@ -19,13 +19,14 @@ export type PageDef = {
   optIn?: boolean
 }
 
-export type PageSource = 'dev' | 'ceiling' | 'override' | 'group' | 'role' | 'opt_in'
+export type PageSource = 'dev' | 'ceiling' | 'override' | 'group' | 'company' | 'role' | 'opt_in'
 
 export const PAGE_SOURCE_LABEL: Record<PageSource, string> = {
   dev: 'dev เข้าได้ทุกหน้า',
   ceiling: 'เกินสิทธิ์ของ role',
   override: 'ตั้งรายคน',
   group: 'ตามกลุ่ม',
+  company: 'ตามบริษัท',
   role: 'ตาม role',
   opt_in: 'ยังไม่ได้เปิดให้',
 }
@@ -47,17 +48,20 @@ export function canPage(
 /**
  * ตัวตัดสินแบบเดียวกับ decidePage ของ BE — ใช้พรีวิวในหน้าตั้งค่าระหว่างกด ก่อนบันทึก
  * หลังบันทึกหน้าจอโหลดผลจริงจาก BE มาทับเสมอ ถ้าสองฝั่งไม่ตรงกัน ของ BE ชนะ
+ * ลำดับ: dev → เพดาน role → รายคน → กลุ่ม → บริษัท → ตาม role/optIn
  */
 export function decidePage(
   role: Role,
   page: PageDef,
   group: Record<string, boolean>,
   overrides: Record<string, boolean>,
+  company: Record<string, boolean> = {},
 ): { allow: boolean; source: PageSource } {
   if (role === 'dev') return { allow: true, source: 'dev' }
   if (ROLE_LEVEL[role] < ROLE_LEVEL[page.minRole]) return { allow: false, source: 'ceiling' }
   if (page.key in overrides) return { allow: overrides[page.key]!, source: 'override' }
   if (page.key in group) return { allow: group[page.key]!, source: 'group' }
+  if (page.key in company) return { allow: company[page.key]!, source: 'company' }
   if (page.optIn) return { allow: false, source: 'opt_in' }
   return { allow: true, source: 'role' }
 }

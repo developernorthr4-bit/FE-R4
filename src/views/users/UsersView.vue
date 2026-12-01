@@ -43,6 +43,21 @@ const approving = computed(() => editing.value?.status === 'pending')
 
 const provinceName = computed(() => new Map(provinces.value.map((p) => [p.id, p.nameTh])))
 
+/**
+ * กรองตามบริษัทฝั่งหน้าจอ — รายชื่อผู้ใช้มีหลักสิบ ไม่คุ้มเพิ่มพารามิเตอร์ให้ BE
+ * '' = ทุกบริษัท · 'none' = ยังไม่มีบริษัท · อื่น ๆ = รหัสบริษัท
+ * บริษัทแก้ที่นี่ไม่ได้ — dev ตั้งที่ /settings/permissions เพราะบริษัทกำหนดสิทธิ์รายหน้า
+ */
+const companyFilter = ref('')
+const companyOptions = computed(() =>
+  [...new Set(rows.value.map((u) => u.company).filter((c): c is string => !!c))].sort())
+const hasNoCompany = computed(() => rows.value.some((u) => !u.company))
+const shownRows = computed(() => {
+  if (!companyFilter.value) return rows.value
+  if (companyFilter.value === 'none') return rows.value.filter((u) => !u.company)
+  return rows.value.filter((u) => u.company === companyFilter.value)
+})
+
 function scopeLabel(scope: number[] | null): string {
   if (scope === null) return 'ทุกจังหวัด'
   if (!scope.length) return '—'
@@ -122,17 +137,24 @@ async function copyLink() {
   <AppLayout>
     <PageHeader title="จัดการผู้ใช้" description="อนุมัติผู้สมัคร กำหนดบทบาทและจังหวัดที่ดูแล" />
 
-    <div class="join">
-      <button
-        v-for="f in FILTERS"
-        :key="f.value"
-        type="button"
-        class="btn btn-sm join-item"
-        :class="filter === f.value ? 'btn-active' : ''"
-        @click="filter = f.value"
-      >
-        {{ f.label }}
-      </button>
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="join">
+        <button
+          v-for="f in FILTERS"
+          :key="f.value"
+          type="button"
+          class="btn btn-sm join-item"
+          :class="filter === f.value ? 'btn-active' : ''"
+          @click="filter = f.value"
+        >
+          {{ f.label }}
+        </button>
+      </div>
+      <select v-model="companyFilter" class="select select-bordered select-sm w-auto" aria-label="กรองตามบริษัท">
+        <option value="">ทุกบริษัท</option>
+        <option v-for="c in companyOptions" :key="c" :value="c">{{ c }}</option>
+        <option v-if="hasNoCompany || companyFilter === 'none'" value="none">ยังไม่มีบริษัท</option>
+      </select>
     </div>
 
     <div v-if="notice" role="status" class="alert alert-success mt-4 text-sm">
@@ -163,14 +185,15 @@ async function copyLink() {
       <span class="loading loading-spinner loading-lg opacity-60" />
     </div>
 
-    <div v-else-if="!rows.length" class="card mt-4 border border-base-300 bg-base-100">
+    <div v-else-if="!shownRows.length" class="card mt-4 border border-base-300 bg-base-100">
       <div class="card-body text-sm opacity-70">
-        {{ filter === 'pending' ? 'ไม่มีคำขอรออนุมัติ' : 'ไม่มีผู้ใช้ในสถานะนี้' }}
+        <template v-if="rows.length">ไม่มีผู้ใช้ของบริษัทที่เลือกในสถานะนี้</template>
+        <template v-else>{{ filter === 'pending' ? 'ไม่มีคำขอรออนุมัติ' : 'ไม่มีผู้ใช้ในสถานะนี้' }}</template>
       </div>
     </div>
 
     <div v-else class="mt-4 flex flex-col gap-3">
-      <div v-for="u in rows" :key="u.id" class="card border border-base-300 bg-base-100">
+      <div v-for="u in shownRows" :key="u.id" class="card border border-base-300 bg-base-100">
         <div class="card-body p-4">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
@@ -190,8 +213,8 @@ async function copyLink() {
                 <dd class="break-all">{{ u.email }}</dd>
                 <dt class="opacity-70">เบอร์โทร</dt>
                 <dd>{{ u.phone ?? '—' }}</dd>
-                <dt class="opacity-70">หน่วยงาน</dt>
-                <dd>{{ u.company ?? '—' }}</dd>
+                <dt class="opacity-70">บริษัท</dt>
+                <dd>{{ u.company ?? 'ยังไม่มีบริษัท' }}</dd>
                 <dt class="opacity-70">จังหวัดที่ดูแล</dt>
                 <dd>{{ scopeLabel(u.provinceScope) }}</dd>
                 <dt class="opacity-70">{{ u.status === 'pending' ? 'สมัครเมื่อ' : 'เข้าใช้ล่าสุด' }}</dt>
@@ -251,6 +274,10 @@ async function copyLink() {
         <p class="mt-1 text-sm opacity-70">
           {{ editing.fullName ?? editing.username }} · {{ editing.email }}
           <template v-if="editing.phone"> · {{ editing.phone }}</template>
+        </p>
+        <p class="mt-1 text-sm">
+          บริษัท: <span class="font-medium">{{ editing.company ?? 'ยังไม่มีบริษัท' }}</span>
+          <span class="text-xs opacity-60"> — เปลี่ยนได้เฉพาะ dev ที่หน้าสิทธิ์รายหน้า (บริษัทกำหนดหน้าที่เข้าได้)</span>
         </p>
 
         <p v-if="approving" class="mt-3 text-xs opacity-60">

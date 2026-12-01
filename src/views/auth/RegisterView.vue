@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ProvincePicker from '@/components/common/ProvincePicker.vue'
 import ThemeToggle from '@/components/layout/ThemeToggle.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseField from '@/components/ui/BaseField.vue'
+import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { errorMessage } from '@/lib/api'
-import { register } from '@/services/auth.api'
+import { getCompanies, register, type CompanyOption } from '@/services/auth.api'
 
 /**
  * สมัครใช้งาน
@@ -14,12 +15,32 @@ import { register } from '@/services/auth.api'
  * สมัครแล้วยังล็อกอินไม่ได้ทันที ต้องรอ dev/admin อนุมัติก่อน
  * จังหวัดที่ติ๊กที่นี่เป็นเพียงคำขอ — ผู้อนุมัติแก้ทับได้ตอนกดอนุมัติ
  * ต้องบอกผู้ใช้ให้ชัดตั้งแต่ต้น ไม่งั้นจะงงว่าทำไมกรอกครบแล้วเข้าไม่ได้
+ *
+ * หน่วยงาน/บริษัทเลือกจากรายการเท่านั้น บังคับเลือก (ผู้ใช้ตัดสิน 2026-12-01 — พิมพ์เองแล้วสะกดผิดกันมาก)
+ * ไม่มีตัวเลือก "อื่น ๆ" — บริษัทที่ไม่อยู่ในรายการ dev เพิ่มเองที่ /settings/permissions
  */
 const router = useRouter()
 
 const form = reactive({
-  username: '', email: '', fullName: '', phone: '', company: '', password: '', confirm: '',
+  username: '', email: '', fullName: '', phone: '', companyId: '', password: '', confirm: '',
 })
+const companies = ref<CompanyOption[]>([])
+const companiesLoading = ref(true)
+const companiesError = ref<string | null>(null)
+
+async function loadCompanies() {
+  companiesLoading.value = true
+  companiesError.value = null
+  try {
+    companies.value = await getCompanies()
+  } catch (err) {
+    companiesError.value = errorMessage(err, 'โหลดรายชื่อหน่วยงานไม่สำเร็จ')
+  } finally {
+    companiesLoading.value = false
+  }
+}
+
+onMounted(loadCompanies)
 const provinceScope = ref<number[]>([])
 const error = ref<string | null>(null)
 const done = ref<string | null>(null)
@@ -27,6 +48,11 @@ const submitting = ref(false)
 
 async function handleSubmit() {
   error.value = null
+
+  if (!form.companyId) {
+    error.value = 'กรุณาเลือกหน่วยงาน / บริษัท'
+    return
+  }
 
   // เช็คคู่รหัสผ่านฝั่งนี้เลย BE ไม่รู้จักช่อง confirm อยู่แล้ว
   if (form.password !== form.confirm) {
@@ -41,7 +67,7 @@ async function handleSubmit() {
       email: form.email.trim().toLowerCase(),
       fullName: form.fullName.trim(),
       phone: form.phone.trim(),
-      company: form.company.trim() || null,
+      companyId: Number(form.companyId),
       password: form.password,
       provinceScope: provinceScope.value,
     })
@@ -95,10 +121,20 @@ async function handleSubmit() {
           v-model="form.phone" label="เบอร์โทรศัพท์" type="tel" autocomplete="tel" required
           :disabled="submitting" hint="ผู้ดูแลใช้โทรยืนยันตัวตนก่อนอนุมัติ"
         />
-        <BaseField
-          v-model="form.company" label="หน่วยงาน / บริษัท" autocomplete="organization"
-          :disabled="submitting" hint="ไม่บังคับ"
-        />
+        <BaseSelect
+          v-model="form.companyId" label="หน่วยงาน / บริษัท" required
+          :disabled="submitting || companiesLoading || !companies.length"
+          :hint="companiesLoading ? 'กำลังโหลดรายชื่อ…' : companiesError ? undefined : 'ถ้าไม่มีหน่วยงานของคุณในรายการ กรุณาติดต่อผู้ดูแลระบบ'"
+        >
+          <option value="" disabled>— เลือกหน่วยงาน / บริษัท —</option>
+          <option v-for="c in companies" :key="c.id" :value="String(c.id)">
+            {{ c.name ? `${c.code} — ${c.name}` : c.code }}
+          </option>
+        </BaseSelect>
+        <div v-if="companiesError" role="alert" class="-mt-2 flex items-center gap-2 text-xs text-error">
+          <span>{{ companiesError }}</span>
+          <button type="button" class="btn btn-ghost btn-xs" @click="loadCompanies">ลองใหม่</button>
+        </div>
 
         <div class="form-control">
           <label class="label"><span class="label-text font-medium">จังหวัดที่ดูแล</span></label>

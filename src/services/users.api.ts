@@ -7,7 +7,9 @@ export type AdminUser = {
   email: string
   fullName: string | null
   phone: string | null
+  /** รหัสบริษัท — แก้ไม่ได้จากหน้านี้ (dev ตั้งที่ /settings/permissions) */
   company: string | null
+  companyId: number | null
   role: Role
   status: UserStatus
   provinceScope: number[] | null
@@ -32,7 +34,7 @@ export async function approveUser(id: string, role: Role, provinceScope: number[
 
 export async function patchUser(id: string, patch: Partial<{
   role: Role; provinceScope: number[] | null
-  fullName: string; phone: string; company: string | null
+  fullName: string; phone: string
 }>) {
   const res = await api.patch<{ user: AdminUser }>(`/users/${id}`, patch)
   return res.data.user

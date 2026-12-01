@@ -6,7 +6,10 @@ export type User = {
   email: string
   fullName: string | null
   phone: string | null
+  /** รหัสบริษัท (เช่น 'TRUE') — BE แปลงจาก companyId ให้ */
   company: string | null
+  /** optional เพราะ user ที่แคชไว้จาก BE รุ่นก่อนมีตารางบริษัทไม่มีช่องนี้ */
+  companyId?: number | null
   role: Role
   status: UserStatus
   provinceScope: number[] | null

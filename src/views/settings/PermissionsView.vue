@@ -2,29 +2,33 @@
 import { computed, onMounted, ref } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
+import CompanyManager from '@/components/settings/CompanyManager.vue'
 import PageToggleTable from '@/components/settings/PageToggleTable.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { errorMessage } from '@/lib/api'
 import { decidePage, type PageDef } from '@/lib/pages'
 import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL } from '@/lib/roles'
 import {
-  createPermissionGroup, deletePermissionGroup, getPermissionGroups, getPermissionPages,
-  getPermissionUsers, setUserPermissions, updatePermissionGroup,
-  type PageMap, type PermissionGroup, type PermissionUser,
+  createPermissionGroup, deletePermissionGroup, getPermissionCompanies, getPermissionGroups,
+  getPermissionPages, getPermissionUsers, setUserPermissions, updatePermissionGroup,
+  type PageMap, type PermissionCompany, type PermissionGroup, type PermissionUser,
 } from '@/services/permissions.api'
 
 /**
  * สิทธิ์รายหน้า (Permission Manager) — dev เท่านั้น
  *
  * ชั้นนี้ "ปิด" ได้อย่างเดียว เปิดได้ไม่เกินเพดาน role · สิทธิ์แก้ข้อมูลยังเป็นของ role + จังหวัด
- * ลำดับตัดสิน: dev → เพดาน role → ตั้งรายคน → กลุ่ม → ตาม role (เหมือน BE src/auth/pages.ts)
+ * ลำดับตัดสิน: dev → เพดาน role → ตั้งรายคน → กลุ่ม → บริษัท → ตาม role (เหมือน BE src/auth/pages.ts)
+ * บริษัท (เพิ่ม 2026-12-01) = ตั้งทีละบริษัทแทนไล่ตั้งทีละคน · engineer ที่ต้องเห็นเพิ่มเปิดรายคน
  *
  * พรีวิว "ผลจริง" ในตัวปรับรายคนคำนวณฝั่งหน้าจอระหว่างกด หลังบันทึกโหลดผลจาก BE มาทับเสมอ
  */
 
-const tab = ref<'groups' | 'users'>('groups')
+const tab = ref<'companies' | 'groups' | 'users'>('companies')
 const pages = ref<PageDef[]>([])
 const groups = ref<PermissionGroup[]>([])
+const companies = ref<PermissionCompany[]>([])
+const unassigned = ref(0)
 const users = ref<PermissionUser[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -33,9 +37,13 @@ const notice = ref<string | null>(null)
 async function loadAll() {
   error.value = null
   try {
-    const [p, g, u] = await Promise.all([getPermissionPages(), getPermissionGroups(), getPermissionUsers()])
+    const [p, g, co, u] = await Promise.all([
+      getPermissionPages(), getPermissionGroups(), getPermissionCompanies(), getPermissionUsers(),
+    ])
     pages.value = p
     groups.value = g
+    companies.value = co.companies
+    unassigned.value = co.unassigned
     users.value = u
   } catch (err) {
     error.value = errorMessage(err, 'โหลดข้อมูลสิทธิ์ไม่สำเร็จ')
@@ -52,6 +60,12 @@ function flash(msg: string) {
 }
 
 const groupName = (id: number | null) => groups.value.find((g) => g.id === id)?.name ?? null
+const companyCode = (id: number | null) => companies.value.find((c) => c.id === id)?.code ?? null
+
+async function onCompanySaved(msg: string) {
+  flash(msg)
+  await loadAll()
+}
 
 function summarize(map: PageMap): string {
   const v = Object.values(map)
@@ -123,21 +137,29 @@ async function removeGroup(g: PermissionGroup) {
 const q = ref('')
 /** '' = ทุกคน · 'none' = ไม่อยู่กลุ่ม · ตัวเลข = id กลุ่ม */
 const groupFilter = ref('')
+/** '' = ทุกบริษัท · 'none' = ยังไม่มีบริษัท · ตัวเลข = id บริษัท */
+const companyFilter = ref('')
 
 const filteredUsers = computed(() => {
   const needle = q.value.trim().toLowerCase()
   return users.value.filter((u) => {
     if (groupFilter.value === 'none' && u.groupId !== null) return false
     if (groupFilter.value && groupFilter.value !== 'none' && u.groupId !== Number(groupFilter.value)) return false
+    if (companyFilter.value === 'none' && u.companyId !== null) return false
+    if (companyFilter.value && companyFilter.value !== 'none' && u.companyId !== Number(companyFilter.value)) return false
     if (!needle) return true
-    return u.username.toLowerCase().includes(needle) || (u.fullName ?? '').toLowerCase().includes(needle)
+    return u.username.toLowerCase().includes(needle)
+      || (u.fullName ?? '').toLowerCase().includes(needle)
+      || (companyCode(u.companyId) ?? '').toLowerCase().includes(needle)
   })
 })
 
 const allowedCount = (u: PermissionUser) => Object.values(u.effective).filter((e) => e.allow).length
 
 const editingUserId = ref<string | null>(null)
-const userDraft = ref<{ groupId: number | null; overrides: PageMap }>({ groupId: null, overrides: {} })
+const userDraft = ref<{ groupId: number | null; companyId: number | null; overrides: PageMap }>({
+  groupId: null, companyId: null, overrides: {},
+})
 const userBusy = ref(false)
 const userError = ref<string | null>(null)
 
@@ -148,21 +170,23 @@ function toggleUser(u: PermissionUser) {
     return
   }
   editingUserId.value = u.id
-  userDraft.value = { groupId: u.groupId, overrides: { ...u.overrides } }
+  userDraft.value = { groupId: u.groupId, companyId: u.companyId, overrides: { ...u.overrides } }
 }
 
-/** ผลจริงระหว่างแก้ — กติกาเดียวกับ BE (decidePage) ใช้กลุ่มที่เลือกค้างไว้ในร่าง */
+/** ผลจริงระหว่างแก้ — กติกาเดียวกับ BE (decidePage) ใช้กลุ่มและบริษัทที่เลือกค้างไว้ในร่าง */
 const draftEffective = computed(() => {
   const u = users.value.find((x) => x.id === editingUserId.value)
   if (!u) return {}
   const g = groups.value.find((x) => x.id === userDraft.value.groupId)?.pages ?? {}
-  return Object.fromEntries(pages.value.map((p) => [p.key, decidePage(u.role, p, g, userDraft.value.overrides)]))
+  const co = companies.value.find((x) => x.id === userDraft.value.companyId)?.pages ?? {}
+  return Object.fromEntries(pages.value.map((p) => [p.key, decidePage(u.role, p, g, userDraft.value.overrides, co)]))
 })
 
 const userDirty = computed(() => {
   const u = users.value.find((x) => x.id === editingUserId.value)
   if (!u) return false
   return u.groupId !== userDraft.value.groupId
+    || u.companyId !== userDraft.value.companyId
     || JSON.stringify(sortKeys(u.overrides)) !== JSON.stringify(sortKeys(userDraft.value.overrides))
 })
 
@@ -201,6 +225,9 @@ async function saveUser(u: PermissionUser) {
     <div v-if="notice" role="status" class="alert alert-success mb-4 text-sm">{{ notice }}</div>
 
     <div role="tablist" class="tabs-boxed tabs mb-4 w-fit">
+      <button type="button" role="tab" class="tab" :class="{ 'tab-active': tab === 'companies' }" @click="tab = 'companies'">
+        บริษัท ({{ companies.length }})
+      </button>
       <button type="button" role="tab" class="tab" :class="{ 'tab-active': tab === 'groups' }" @click="tab = 'groups'">
         กลุ่ม ({{ groups.length }})
       </button>
@@ -213,11 +240,18 @@ async function saveUser(u: PermissionUser) {
       <span class="loading loading-spinner loading-lg opacity-60" />
     </div>
 
+    <!-- ── บริษัท ───────────────────────────────────────────────────────── -->
+    <CompanyManager
+      v-else-if="tab === 'companies'"
+      :pages="pages" :companies="companies" :unassigned="unassigned" @saved="onCompanySaved"
+    />
+
     <!-- ── กลุ่ม ─────────────────────────────────────────────────────────── -->
     <section v-else-if="tab === 'groups'" class="flex flex-col gap-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-sm text-base-content/70">
-          ตั้งเป็นกลุ่มแล้วเอาผู้ใช้เข้ากลุ่มที่แท็บผู้ใช้ · หน้าที่ไม่ได้ตั้ง = เข้าได้ตาม role เหมือนเดิม
+          กลุ่ม = หน้าที่งานในบริษัท (เช่น Online Manager) ชนะค่าของบริษัท · เอาผู้ใช้เข้ากลุ่มที่แท็บผู้ใช้ ·
+          หน้าที่กลุ่มไม่ได้ตั้ง = ใช้ค่าของบริษัท แล้วค่อยตาม role
         </p>
         <button v-if="!groupDraft" type="button" class="btn btn-primary btn-sm" @click="newGroup">+ สร้างกลุ่ม</button>
       </div>
@@ -277,8 +311,13 @@ async function saveUser(u: PermissionUser) {
     <!-- ── ผู้ใช้ ────────────────────────────────────────────────────────── -->
     <section v-else class="flex flex-col gap-3">
       <div class="flex flex-wrap items-end gap-2">
-        <input v-model="q" type="search" placeholder="ค้นชื่อ / ชื่อผู้ใช้" class="input input-bordered input-sm w-56">
-        <select v-model="groupFilter" class="select select-bordered select-sm">
+        <input v-model="q" type="search" placeholder="ค้นชื่อ / ชื่อผู้ใช้ / บริษัท" class="input input-bordered input-sm w-56">
+        <select v-model="companyFilter" class="select select-bordered select-sm" aria-label="กรองตามบริษัท">
+          <option value="">ทุกบริษัท</option>
+          <option value="none">ยังไม่มีบริษัท</option>
+          <option v-for="c in companies" :key="c.id" :value="String(c.id)">{{ c.code }}</option>
+        </select>
+        <select v-model="groupFilter" class="select select-bordered select-sm" aria-label="กรองตามกลุ่ม">
           <option value="">ทุกกลุ่ม</option>
           <option value="none">ไม่อยู่กลุ่มไหน</option>
           <option v-for="g in groups" :key="g.id" :value="String(g.id)">{{ g.name }}</option>
@@ -300,7 +339,8 @@ async function saveUser(u: PermissionUser) {
             <span v-if="u.status !== 'active'" class="ml-1 badge badge-sm" :class="STATUS_BADGE[u.status]">{{ STATUS_LABEL[u.status] }}</span>
           </span>
           <span class="flex items-center gap-3 text-xs text-base-content/70">
-            <span>{{ groupName(u.groupId) ?? 'ไม่อยู่กลุ่ม' }}</span>
+            <span :class="{ 'text-warning': u.companyId === null && u.role !== 'dev' }">{{ companyCode(u.companyId) ?? 'ไม่มีบริษัท' }}</span>
+            <span>· {{ groupName(u.groupId) ?? 'ไม่อยู่กลุ่ม' }}</span>
             <span v-if="Object.keys(u.overrides).length">· ตั้งรายคน {{ Object.keys(u.overrides).length }}</span>
             <span class="tabular-nums">· เข้าได้ {{ allowedCount(u) }}/{{ pages.length }} หน้า</span>
             <span v-if="!u.manageable" class="badge badge-ghost badge-sm">แก้ไม่ได้</span>
@@ -309,19 +349,30 @@ async function saveUser(u: PermissionUser) {
         </button>
 
         <div v-if="editingUserId === u.id" class="flex flex-col gap-4 border-t border-base-300 p-4">
-          <label class="form-control w-full max-w-xs">
-            <span class="label-text mb-1 text-sm font-medium">กลุ่มสิทธิ์</span>
-            <select v-model="userDraft.groupId" class="select select-bordered select-sm" :disabled="userBusy">
-              <option :value="null">ไม่อยู่กลุ่ม (ตาม role)</option>
-              <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
-            </select>
-          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="form-control flex w-full flex-col">
+              <span class="label-text mb-1 text-sm font-medium">บริษัท</span>
+              <select v-model="userDraft.companyId" class="select select-bordered select-sm" :disabled="userBusy">
+                <option :value="null">ไม่มีบริษัท</option>
+                <option v-for="c in companies" :key="c.id" :value="c.id">
+                  {{ c.code }}{{ c.isActive ? '' : ' (ปิดใช้งาน)' }}
+                </option>
+              </select>
+            </label>
+            <label class="form-control flex w-full flex-col">
+              <span class="label-text mb-1 text-sm font-medium">กลุ่มสิทธิ์</span>
+              <select v-model="userDraft.groupId" class="select select-bordered select-sm" :disabled="userBusy">
+                <option :value="null">ไม่อยู่กลุ่ม (ตามบริษัท)</option>
+                <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+              </select>
+            </label>
+          </div>
           <p class="text-xs text-base-content/60">
-            ตั้งรายคนชนะค่าของกลุ่มเสมอ · หน้าที่เกินสิทธิ์ของ {{ ROLE_LABEL[u.role] }} กดไม่ได้ ·
-            คอลัมน์ขวาคือผลจริงถ้าบันทึกตอนนี้
+            ตั้งรายคนชนะกลุ่มและบริษัทเสมอ (ใช้กับ engineer ที่ต้องเห็นหน้าเพิ่ม) · กลุ่มชนะบริษัท ·
+            หน้าที่เกินสิทธิ์ของ {{ ROLE_LABEL[u.role] }} กดไม่ได้ · คอลัมน์ขวาคือผลจริงถ้าบันทึกตอนนี้
           </p>
           <PageToggleTable
-            v-model="userDraft.overrides" :pages="pages" unset-label="ตามกลุ่ม"
+            v-model="userDraft.overrides" :pages="pages" unset-label="ตามกลุ่ม/บริษัท"
             :role="u.role" :effective="draftEffective" :disabled="userBusy"
           />
           <div v-if="userError" role="alert" class="alert alert-error text-sm">{{ userError }}</div>

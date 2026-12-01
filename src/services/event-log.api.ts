@@ -106,11 +106,27 @@ export type EventDashCell = {
   sa: number | null
 }
 
+/** Ticket SA1/SA2 1 ใบ — กติกาแยกกลุ่มอยู่ BE routes/event-log.ts (ticketStats) */
+export type EventTicketLine = {
+  ticketNo: string
+  severity: string
+  /** true = NOC ติด Priority "00) SA1&SA2 Priority" (กระทบวงกว้าง) · false = ไซต์ VIP/HSP */
+  major: boolean
+  openedAt: string
+  /** เวลากู้คืน − เวลาเปิด (นาที) · null = ยังไม่กู้คืน หรือเวลาในไฟล์เพี้ยน */
+  restoreMin: number | null
+  provinceId: number
+  siteCode: string | null
+  subject: string | null
+}
+
 export type EventTicketStats = {
-  sa1: number
-  sa2: number
-  downMin: number
-  byProvince: Record<number, { sa1: number; sa2: number; downMin: number }>
+  /** downMin = ผลรวม restoreMin ของกลุ่มนี้ · unrestored = ใบที่ไม่รู้เวลากู้คืน (ไม่นับในผลรวม) */
+  major: { sa1: number; sa2: number; downMin: number; unrestored: number }
+  vip: { sa1: number; sa2: number; sites: number }
+  byProvince: Record<number, { major: number; vip: number }>
+  /** ทั้งสองกลุ่ม เรียงตามเวลาเปิด */
+  list: EventTicketLine[]
   /** Ticket ใบล่าสุดในระบบ — เก่ากว่าสัปดาห์ที่ดู = ตัวเลขต่ำกว่าจริง */
   lastOpenedAt: string | null
   knownTicketNos: string[]

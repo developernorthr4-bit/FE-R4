@@ -13,9 +13,18 @@ export type RegisterPayload = {
   email: string
   fullName: string
   phone: string
-  company: string | null
+  /** บังคับเลือกจาก getCompanies() */
+  companyId: number
   password: string
   provinceScope: number[]
+}
+
+/** บริษัทใน dropdown หน้าสมัคร — เฉพาะที่เปิดใช้งาน (ไม่ต้องล็อกอิน) */
+export type CompanyOption = { id: number; code: string; name: string | null }
+
+export async function getCompanies() {
+  const res = await api.get<{ companies: CompanyOption[] }>('/auth/companies')
+  return res.data.companies
 }
 
 export async function register(payload: RegisterPayload) {
