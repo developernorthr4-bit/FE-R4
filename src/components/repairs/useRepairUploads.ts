@@ -4,11 +4,11 @@ import { readVideoDuration, uploadToDrive, UploadSessionExpired } from '@/lib/dr
 import { resizeImage } from '@/lib/image-resize'
 import {
   completeMedia, deleteMedia, startMediaUpload,
-  type MediaStartInput, type RepairMedia, type RepairMediaKind,
+  type MediaStartInput, type RepairMedia, type RepairMediaKind, type RepairStatus, type VideoPhase,
 } from '@/services/repairs.api'
 
 /**
- * คิวอัปโหลดไฟล์ของรายการเข้าซ่อม (เว็บ) — ทีละไฟล์ตามลำดับที่เลือก
+ * คิวอัปโหลดไฟล์ของบันทึกงาน Before / After (เว็บ) — ทีละไฟล์ตามลำดับที่เลือก
  *
  * ต่อไฟล์: ย่อรูป (≤1,600 px) → ขอช่องจาก BE → ส่งตรงไป Google → ให้ BE ตรวจ
  * id ไฟล์ออกฝั่งนี้ (uuid) — ล้มกลางทางกด "ลองใหม่" ได้ BE ให้ช่องใหม่ของแถวเดิม ไม่เกิดแถวซ้ำ
@@ -20,6 +20,8 @@ export type UploadPhase = 'prepare' | 'upload' | 'verify' | 'error'
 export type UploadItem = {
   key: string
   kind: RepairMediaKind
+  /** ช่วงของวิดีโอ (รูปเป็น null) — คนละเรื่องกับ phase ที่เป็นขั้นของการอัปโหลด */
+  videoPhase: VideoPhase | null
   name: string
   sent: number
   total: number
@@ -37,7 +39,8 @@ function videoMime(f: File): string {
   return VIDEO_TYPES[ext] ?? 'video/mp4'
 }
 
-export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMedia) => void) {
+/** onDone: ไฟล์ขึ้นครบแล้ว · jobStatus = สถานะรายการหลังไฟล์นี้ (undefined = ไม่ได้ถาม BE เช่นไฟล์ขึ้นไปก่อนแล้ว) */
+export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMedia, jobStatus?: RepairStatus) => void) {
   const items = ref<UploadItem[]>([])
   const jobs = new Map<string, Job>()
   let running = false
@@ -45,20 +48,21 @@ export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMe
   const busy = computed(() => items.value.some((i) => i.phase !== 'error'))
   const keys = computed(() => new Set(items.value.map((i) => i.key)))
   const countOf = (kind: RepairMediaKind) => items.value.filter((i) => i.kind === kind).length
+  const ofVideoPhase = (p: VideoPhase) => items.value.filter((i) => i.kind === 'video' && i.videoPhase === p)
 
   function item(key: string): UploadItem | undefined {
     return items.value.find((i) => i.key === key)
   }
 
-  function push(kind: RepairMediaKind, name: string, size: number): string {
+  function push(kind: RepairMediaKind, videoPhase: VideoPhase | null, name: string, size: number): string {
     const key = crypto.randomUUID()
-    items.value.push({ key, kind, name, sent: 0, total: size, phase: 'prepare', error: null })
+    items.value.push({ key, kind, videoPhase, name, sent: 0, total: size, phase: 'prepare', error: null })
     return key
   }
 
   async function addPhotos(kind: 'before' | 'after', files: File[]) {
     for (const f of files) {
-      const key = push(kind, f.name, f.size)
+      const key = push(kind, null, f.name, f.size)
       try {
         const r = await resizeImage(f)
         jobs.set(key, {
@@ -79,14 +83,14 @@ export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMe
     void pump()
   }
 
-  async function addVideos(files: File[]) {
+  async function addVideos(videoPhase: VideoPhase, files: File[]) {
     for (const f of files) {
-      const key = push('video', f.name, f.size)
+      const key = push('video', videoPhase, f.name, f.size)
       const durationSec = await readVideoDuration(f)
       jobs.set(key, {
         key, file: markRaw(f), ctrl: null,
         meta: {
-          id: key, kind: 'video', mimeType: videoMime(f), sizeBytes: f.size, fileName: f.name, durationSec,
+          id: key, kind: 'video', phase: videoPhase, mimeType: videoMime(f), sizeBytes: f.size, fileName: f.name, durationSec,
           takenAt: f.lastModified ? new Date(f.lastModified).toISOString() : null,
         },
       })
@@ -106,6 +110,7 @@ export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMe
     const progress = (sent: number, total: number) => { it.sent = sent; it.total = total }
     try {
       let { media, uploadUrl } = await startMediaUpload(id, job.meta)
+      let jobStatus: RepairStatus | undefined
       if (uploadUrl) {
         let res
         try {
@@ -119,12 +124,14 @@ export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMe
         }
         if (res) {
           it.phase = 'verify'
-          media = await completeMedia(id, job.key, res.id)
+          const done = await completeMedia(id, job.key, res.id)
+          media = done.media
+          jobStatus = done.jobStatus
         }
       }
       jobs.delete(job.key)
       items.value = items.value.filter((i) => i.key !== job.key)
-      onDone(media)
+      onDone(media, jobStatus)
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       it.phase = 'error'
@@ -164,5 +171,5 @@ export function useRepairUploads(jobId: Ref<string | null>, onDone: (m: RepairMe
     if (jobId.value) await deleteMedia(jobId.value, key).catch(() => {})
   }
 
-  return { items, busy, keys, countOf, addPhotos, addVideos, retry, cancel }
+  return { items, busy, keys, countOf, ofVideoPhase, addPhotos, addVideos, retry, cancel }
 }

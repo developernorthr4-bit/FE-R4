@@ -252,8 +252,8 @@ export const MODULES: AppModule[] = [
     to: '/repairs',
     icon: Wrench,
     page: 'repairs',
-    label: 'เข้าซ่อม Before / After',
-    description: 'หลักฐานการเข้าซ่อมต่อ Ticket — รูปก่อนทำ รูปหลังทำ และวิดีโอระหว่างทำ เก็บบน Google Drive',
+    label: 'บันทึกงาน Before / After',
+    description: 'หลักฐานการเข้าทำงานต่อ Ticket หรือ Plan Work — รูปก่อน/หลังทำ และวิดีโอ 3 ช่วง เก็บบน Google Drive',
     group: 'track#b',
   },
   {

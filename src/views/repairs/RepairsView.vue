@@ -2,21 +2,22 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
+import RepairTypeManager from '@/components/repairs/RepairTypeManager.vue'
 import { errorMessage } from '@/lib/api'
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format'
 import {
-  getRepairMeta, listRepairs, REPAIR_STATUS_BADGE, REPAIR_STATUS_LABEL,
+  getRepairMeta, listRepairs, REF_FIELD, REPAIR_STATUS_BADGE, REPAIR_STATUS_HINT, REPAIR_STATUS_LABEL,
   type RepairFilters, type RepairMeta, type RepairRow,
 } from '@/services/repairs.api'
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * รายการเข้าซ่อม Track#B — BE กรองให้แล้วว่าเห็นรายการของบริษัทไหน (dev/ผู้คุมงาน = ทุกบริษัท)
- * ตัวกรองบริษัทโชว์เฉพาะคนที่เห็นทุกบริษัท
+ * รายการบันทึกงาน Before / After (Track#B) — BE กรองให้แล้วว่าเห็นรายการของบริษัทไหน (dev/ผู้คุมงาน = ทุกบริษัท)
+ * ตัวกรองบริษัทโชว์เฉพาะคนที่เห็นทุกบริษัท · ปุ่ม "ประเภทงาน" เฉพาะ admin ขึ้นไป
  */
 const PAGE_SIZE = 25
 
-const filters = reactive<RepairFilters>({ q: '', status: '', company: '', from: '', to: '', mine: false, offset: 0 })
+const filters = reactive<RepairFilters>({ q: '', status: '', type: '', company: '', from: '', to: '', mine: false, offset: 0 })
 const meta = ref<RepairMeta | null>(null)
 const rows = ref<RepairRow[]>([])
 const total = ref(0)
@@ -27,6 +28,7 @@ const notice = ref<string | null>(null)
 const page = computed(() => Math.floor((filters.offset ?? 0) / PAGE_SIZE) + 1)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 const photoMin = computed(() => meta.value?.photoMin ?? 3)
+const showTypes = ref(false)
 
 let seq = 0
 let qTimer: ReturnType<typeof setTimeout> | undefined
@@ -49,16 +51,26 @@ async function load() {
 
 function resetPage() { filters.offset = 0 }
 function clearFilters() {
-  Object.assign(filters, { q: '', status: '', company: '', from: '', to: '', mine: false, offset: 0 })
+  Object.assign(filters, { q: '', status: '', type: '', company: '', from: '', to: '', mine: false, offset: 0 })
 }
 
-onMounted(async () => {
-  notice.value = useFlashStore().take()
+async function loadMeta() {
   try {
     meta.value = await getRepairMeta()
   } catch {
-    // รายการยังใช้ได้ — แค่ไม่มีตัวกรองบริษัท
+    // รายการยังใช้ได้ — แค่ไม่มีตัวกรองบริษัท/ประเภท
   }
+}
+
+/** ประเภทงานเปลี่ยน — ชื่อในตารางมาจาก BE ต้องโหลดใหม่ทั้งสองก้อน */
+function onTypesChanged() {
+  void loadMeta()
+  void load()
+}
+
+onMounted(() => {
+  notice.value = useFlashStore().take()
+  void loadMeta()
 })
 
 // ช่องค้นหาหน่วง 300 ms · ตัวกรองอื่นโหลดทันที
@@ -66,14 +78,15 @@ watch(() => filters.q, () => {
   clearTimeout(qTimer)
   qTimer = setTimeout(() => { resetPage(); void load() }, 300)
 })
-watch(() => [filters.status, filters.company, filters.from, filters.to, filters.mine, filters.offset], () => { void load() }, { immediate: true })
+watch(() => [filters.status, filters.type, filters.company, filters.from, filters.to, filters.mine, filters.offset], () => { void load() }, { immediate: true })
 </script>
 
 <template>
   <AppLayout>
-    <PageHeader title="เข้าซ่อม Before / After" description="หลักฐานการเข้าซ่อมต่อ Ticket — รูปก่อนทำ รูปหลังทำ และวิดีโอระหว่างทำ">
+    <PageHeader title="บันทึกงาน Before / After" description="หลักฐานการเข้าทำงานต่อ Ticket หรือ Plan Work — รูปก่อน/หลังทำ และวิดีโอก่อนทำ ระหว่างทำ หลังทำ">
       <template #actions>
-        <RouterLink to="/repairs/new" class="btn btn-primary">บันทึกการเข้าซ่อม</RouterLink>
+        <button v-if="meta?.canManageTypes" type="button" class="btn btn-ghost" @click="showTypes = true">ประเภทงาน</button>
+        <RouterLink to="/repairs/new" class="btn btn-primary">บันทึกงาน</RouterLink>
       </template>
     </PageHeader>
 
@@ -86,7 +99,14 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label class="flex flex-col gap-1">
             <span class="text-xs opacity-70">ค้นหา</span>
-            <input v-model="filters.q" type="search" placeholder="เลข Ticket · เลขที่ RP-" class="input input-sm input-bordered w-full">
+            <input v-model="filters.q" type="search" placeholder="เลข Ticket / PW · เลขที่ RP-" class="input input-sm input-bordered w-full">
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs opacity-70">ประเภทงาน</span>
+            <select v-model="filters.type" class="select select-sm select-bordered w-full" @change="resetPage">
+              <option value="">ทุกประเภท</option>
+              <option v-for="t in meta?.types ?? []" :key="t.id" :value="String(t.id)">{{ t.name }}{{ t.isActive ? '' : ' (ปิดใช้งาน)' }}</option>
+            </select>
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-xs opacity-70">สถานะ</span>
@@ -104,7 +124,7 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
             </select>
           </label>
           <label class="flex flex-col gap-1">
-            <span class="text-xs opacity-70">วันที่ซ่อม ตั้งแต่</span>
+            <span class="text-xs opacity-70">วันที่ทำงาน ตั้งแต่</span>
             <input v-model="filters.from" type="date" class="input input-sm input-bordered w-full" @change="resetPage">
           </label>
           <label class="flex flex-col gap-1">
@@ -130,7 +150,7 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
     </div>
 
     <div v-else-if="!rows.length" class="card border border-base-300 bg-base-100">
-      <div class="card-body text-sm opacity-70">ยังไม่มีรายการตามเงื่อนไขนี้ — กด "บันทึกการเข้าซ่อม" เพื่อเริ่ม</div>
+      <div class="card-body text-sm opacity-70">ยังไม่มีรายการตามเงื่อนไขนี้ — กด "บันทึกงาน" เพื่อเริ่ม</div>
     </div>
 
     <template v-else>
@@ -139,8 +159,9 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
           <thead>
             <tr>
               <th>เลขที่</th>
-              <th>Ticket</th>
-              <th>วันที่ซ่อม</th>
+              <th>ประเภทงาน</th>
+              <th>Ticket / PW</th>
+              <th>วันที่ทำงาน</th>
               <th>บริษัท</th>
               <th>ผู้ลงข้อมูล</th>
               <th class="text-right">Before</th>
@@ -155,7 +176,8 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
               <td class="whitespace-nowrap">
                 <RouterLink :to="`/repairs/${r.id}`" class="link link-primary font-medium">{{ r.jobNo }}</RouterLink>
               </td>
-              <td class="whitespace-nowrap font-mono">{{ r.ticketNo }}</td>
+              <td class="whitespace-nowrap">{{ r.jobTypeName }}</td>
+              <td class="whitespace-nowrap font-mono" :title="REF_FIELD[r.refKind]?.label">{{ r.ticketNo }}</td>
               <td class="whitespace-nowrap">{{ formatDate(r.repairDate) }}</td>
               <td class="whitespace-nowrap">{{ r.companyCode ?? '—' }}</td>
               <td class="whitespace-nowrap">{{ r.createdByName }}</td>
@@ -164,9 +186,12 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
               <td class="whitespace-nowrap text-right">
                 {{ r.videos || '—' }}
                 <span v-if="r.videosExpired" class="text-xs opacity-50" title="วิดีโอที่ระบบลบตามกำหนดแล้ว">(+{{ r.videosExpired }} ลบแล้ว)</span>
+                <span class="text-xs" :class="r.videoPhases < 3 ? 'text-warning' : 'opacity-50'" title="ช่วงวิดีโอที่มีแล้ว: ก่อนทำ / ระหว่างทำ / หลังทำ">
+                  · {{ r.videoPhases }}/3 ช่วง
+                </span>
               </td>
               <td>
-                <span class="badge badge-sm whitespace-nowrap" :class="REPAIR_STATUS_BADGE[r.status]">{{ REPAIR_STATUS_LABEL[r.status] }}</span>
+                <span class="badge badge-sm whitespace-nowrap" :class="REPAIR_STATUS_BADGE[r.status]" :title="REPAIR_STATUS_HINT[r.status]">{{ REPAIR_STATUS_LABEL[r.status] }}</span>
               </td>
               <td class="whitespace-nowrap text-xs opacity-60" :title="formatDateTime(r.updatedAt)">{{ relativeTime(r.updatedAt) }}</td>
             </tr>
@@ -192,5 +217,7 @@ watch(() => [filters.status, filters.company, filters.from, filters.to, filters.
         </div>
       </div>
     </template>
+
+    <RepairTypeManager v-if="showTypes" @close="showTypes = false" @changed="onTypesChanged" />
   </AppLayout>
 </template>

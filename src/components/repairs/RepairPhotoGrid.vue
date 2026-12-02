@@ -3,13 +3,14 @@ import { mediaUrl, type RepairMedia } from '@/services/repairs.api'
 import type { UploadItem } from './useRepairUploads'
 
 /**
- * รูป Before หรือ After ของรายการเข้าซ่อม — รูปที่ขึ้นแล้ว + รูปที่กำลังอัปโหลด (ฝั่งนี้) + แถวค้างจากรอบก่อน
- * แสดงผลอย่างเดียว · อัปโหลด/ลบอยู่ที่หน้าแม่
+ * รูป Before หรือ After ของบันทึกงาน — รูปที่ขึ้นแล้ว + รูปที่กำลังอัปโหลด (ฝั่งนี้) + แถวค้างจากรอบก่อน
+ * แสดงผลอย่างเดียว · อัปโหลด/ลบอยู่ที่หน้าแม่ (รูปที่ขึ้นแล้วลบจาก lightbox)
  */
 defineProps<{
   media: RepairMedia[]
   uploads?: UploadItem[]
-  canDelete?: boolean
+  /** ลบแถวค้างนี้ได้ไหม — ไม่ส่ง = อ่านอย่างเดียว */
+  canRemove?: (m: RepairMedia) => boolean
 }>()
 const emit = defineEmits<{ open: [RepairMedia]; remove: [RepairMedia]; retry: [string]; cancel: [string] }>()
 
@@ -30,7 +31,7 @@ const pct = (u: UploadItem) => (u.total ? Math.round((u.sent / u.total) * 100) :
       <div v-else class="relative flex aspect-square flex-col items-center justify-center gap-1 rounded-box border border-dashed border-warning p-1 text-center text-xs">
         <span class="text-warning">อัปโหลดค้าง</span>
         <span class="line-clamp-2 break-all opacity-60">{{ m.fileName ?? '' }}</span>
-        <button v-if="canDelete" type="button" class="btn btn-ghost btn-xs text-error" @click="emit('remove', m)">ลบ</button>
+        <button v-if="canRemove?.(m)" type="button" class="btn btn-ghost btn-xs text-error" @click="emit('remove', m)">ลบ</button>
       </div>
     </template>
 

@@ -44,7 +44,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 pb-1 text-xs opacity-70">
         <span class="font-medium">{{ MEDIA_KIND_LABEL[photo.kind] }} · {{ index + 1 }}/{{ list.length }}</span>
         <span v-if="photo.takenAt">ถ่าย {{ formatDateTime(photo.takenAt) }}</span>
-        <span>{{ formatBytes(photo.sizeBytes) }}<template v-if="photo.width"> · {{ photo.width }}×{{ photo.height }}</template></span>
+        <span v-if="photo.sizeBytes">{{ formatBytes(photo.sizeBytes) }}<template v-if="photo.width"> · {{ photo.width }}×{{ photo.height }}</template></span>
         <a
           v-if="photo.takenLat !== null && photo.takenLng !== null"
           :href="`https://www.google.com/maps?q=${photo.takenLat},${photo.takenLng}`" target="_blank" rel="noopener" class="link"
