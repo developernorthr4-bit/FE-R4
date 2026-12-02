@@ -105,6 +105,13 @@ const router = createRouter({
     { path: '/tickets/:ticketNo', name: 'ticket-detail', component: () => import('../views/tickets/TicketDetailView.vue'), meta: { requiresAuth: true, page: 'tickets', remountOnParams: true } },
     { path: '/faults/:id', name: 'fault-audit', component: () => import('../views/faults/FaultAuditView.vue'), meta: { requiresAuth: true, page: ['faults', 'faults-map', 'faults-plan'] } },
 
+    // งานเข้าซ่อม Track#B — ทุก role สร้างได้ · ใครเห็นรายการไหน BE ตัดสิน (แยกตามบริษัท)
+    // /repairs/new ต้องมาก่อน /repairs/:id (Vue Router ให้ path คงที่ชนะ param อยู่แล้ว แต่เรียงไว้ให้อ่านง่าย)
+    { path: '/repairs', name: 'repairs', component: () => import('../views/repairs/RepairsView.vue'), meta: { requiresAuth: true, page: 'repairs' } },
+    { path: '/repairs/new', name: 'repair-new', component: () => import('../views/repairs/RepairFormView.vue'), meta: { requiresAuth: true, page: 'repairs' } },
+    { path: '/repairs/:id', name: 'repair-detail', component: () => import('../views/repairs/RepairDetailView.vue'), meta: { requiresAuth: true, page: 'repairs', remountOnParams: true } },
+    { path: '/repairs/:id/edit', name: 'repair-edit', component: () => import('../views/repairs/RepairFormView.vue'), meta: { requiresAuth: true, page: 'repairs', remountOnParams: true } },
+
     { path: '/users', name: 'users', component: () => import('../views/users/UsersView.vue'), meta: { requiresAuth: true, page: 'users', minRole: 'admin' } },
 
     // OLT Bot — ต้อง editor ขึ้นไป ต่างจาก /sites/manage ที่เปิดให้ viewer ดูได้

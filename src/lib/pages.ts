@@ -8,7 +8,7 @@ import { ROLE_LEVEL, type Role } from './roles'
  * ผู้ใช้ทุกคนที่ไม่ใช่ dev จึงเข้าหน้านั้นไม่ได้เลย (dev ไม่เจอเพราะผ่านเสมอ — ทดสอบด้วยบัญชีอื่น)
  */
 
-export type PageGroup = 'daily' | 'data' | 'track#c' | 'system'
+export type PageGroup = 'daily' | 'data' | 'track#b' | 'track#c' | 'system'
 
 export type PageDef = {
   key: string

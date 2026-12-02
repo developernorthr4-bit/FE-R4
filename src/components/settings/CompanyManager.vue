@@ -153,7 +153,7 @@ async function toggleActive(c: PermissionCompany) {
             <input v-model="draft.seesAll" type="checkbox" class="checkbox checkbox-sm mt-0.5" :disabled="busy">
             <span class="text-sm">
               ผู้คุมงาน — เห็นงานของทุกบริษัท
-              <span class="block text-xs text-base-content/60">ใช้กับการแยกงานตามบริษัท (งานสำรวจ · OLT Bot) ซึ่งยังไม่เปิดใช้ — ตอนนี้ยังไม่มีผล</span>
+              <span class="block text-xs text-base-content/60">มีผลกับงานเข้าซ่อม Track#B แล้ว (บริษัทอื่นเห็นเฉพาะงานของตัวเอง) · งานสำรวจ / OLT Bot ตามมาทีหลัง</span>
             </span>
           </label>
         </div>

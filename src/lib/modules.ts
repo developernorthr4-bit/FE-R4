@@ -19,6 +19,7 @@ import {
   Unlink,
   Users,
   Waypoints,
+  Wrench,
 } from 'lucide-vue-next'
 import type { Role } from './roles'
 
@@ -36,7 +37,7 @@ import type { Role } from './roles'
  * และ BE ตรวจซ้ำทุก endpoint เสมอ
  */
 
-export type ModuleGroup = 'daily' | 'data' | 'system' | 'track#c'
+export type ModuleGroup = 'daily' | 'data' | 'system' | 'track#b' | 'track#c'
 
 export type AppModule = {
   to: string
@@ -73,12 +74,13 @@ export type AppModule = {
 export const MODULE_GROUPS: { key: ModuleGroup; label: string }[] = [
   { key: 'daily', label: 'งานประจำวัน' },
   { key: 'data', label: 'ข้อมูลหลัก' },
+  { key: 'track#b', label: 'Track#B' },
   { key: 'track#c', label: "Track#C"},
   { key: 'system', label: 'ระบบ' },
 ]
 
 /**
- * สีประจำกลุ่ม — ผู้ใช้เลือกแยกสีตามกลุ่ม (4 สี) ไม่ใช่รายโมดูล เพื่อไม่ให้หน้าหลักดูรก
+ * สีประจำกลุ่ม — ผู้ใช้เลือกแยกสีตามกลุ่ม (ไม่ใช่รายโมดูล) เพื่อไม่ให้หน้าหลักดูรก · Track#B ส้มอำพัน เพิ่ม 2026-12-01
  *
  * ต้องเขียนชื่อคลาสเต็มทุกตัว ห้ามประกอบสตริงเอง (`text-grp-${key}`)
  * เพราะ Tailwind หาคลาสจากข้อความในไฟล์ตอน build คลาสที่ประกอบตอน runtime จะไม่ถูกสร้าง
@@ -87,6 +89,7 @@ export const MODULE_GROUPS: { key: ModuleGroup; label: string }[] = [
 export const GROUP_TONE: Record<ModuleGroup, { text: string; tile: string; hover: string; dot: string }> = {
   daily: { text: 'text-grp-daily', tile: 'bg-grp-daily/12 text-grp-daily', hover: 'hover:border-grp-daily', dot: 'bg-grp-daily' },
   data: { text: 'text-grp-data', tile: 'bg-grp-data/12 text-grp-data', hover: 'hover:border-grp-data', dot: 'bg-grp-data' },
+  'track#b': { text: 'text-grp-trackb', tile: 'bg-grp-trackb/12 text-grp-trackb', hover: 'hover:border-grp-trackb', dot: 'bg-grp-trackb' },
   'track#c': { text: 'text-grp-track', tile: 'bg-grp-track/12 text-grp-track', hover: 'hover:border-grp-track', dot: 'bg-grp-track' },
   system: { text: 'text-grp-system', tile: 'bg-grp-system/12 text-grp-system', hover: 'hover:border-grp-system', dot: 'bg-grp-system' },
 }
@@ -244,6 +247,14 @@ export const MODULES: AppModule[] = [
     description: 'กำหนดว่าใครเข้าหน้าไหนได้ — ตั้งเป็นกลุ่ม แล้วปรับรายคนได้',
     group: 'system',
     min: 'dev',
+  },
+  {
+    to: '/repairs',
+    icon: Wrench,
+    page: 'repairs',
+    label: 'เข้าซ่อม Before / After',
+    description: 'หลักฐานการเข้าซ่อมต่อ Ticket — รูปก่อนทำ รูปหลังทำ และวิดีโอระหว่างทำ เก็บบน Google Drive',
+    group: 'track#b',
   },
   {
     to: '/olt-bot',

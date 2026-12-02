@@ -25,6 +25,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: PageMap] }>()
 const GROUP_LABEL: Record<PageGroup, string> = {
   daily: 'งานประจำวัน',
   data: 'ข้อมูลหลัก',
+  'track#b': 'Track#B',
   'track#c': 'Track#C',
   system: 'ระบบ',
 }
