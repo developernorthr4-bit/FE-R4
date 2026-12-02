@@ -30,7 +30,7 @@ export const REF_KIND_LABEL: Record<RefKind, string> = { ticket: 'Ticket (TT / I
 /** ป้ายช่องเลขอ้างอิงตามชนิด */
 export const REF_FIELD: Record<RefKind, { label: string; placeholder: string; short: string }> = {
   ticket: { label: 'เลข Ticket', placeholder: 'เช่น INC000101106259 หรือ TT…', short: 'Ticket' },
-  pw: { label: 'เลข Plan Work (PW)', placeholder: 'เช่น CR202610103790', short: 'PW' },
+  pw: { label: 'เลข Plan Work (PW)', placeholder: 'เช่น CR202610103790 หรือ CRQ000006456357', short: 'PW' },
 }
 
 /** สำเนากติกาของ BE (routes/repairs.ts TICKET_RE / PW_RE) — ตรวจก่อนส่งให้รู้ทันที BE ตรวจซ้ำเสมอ */
@@ -40,7 +40,7 @@ export function normRef(v: string): string {
 export function refError(kind: RefKind, v: string): string | null {
   if (kind === 'pw') {
     if (!v) return 'กรุณากรอกเลข Plan Work (PW)'
-    return /^CR\d{12}$/.test(v) ? null : 'เลข PW ต้องเป็น CR ตามด้วยตัวเลข 12 หลัก เช่น CR202610103790'
+    return /^CRQ?\d{12}$/.test(v) ? null : 'เลข PW ต้องเป็น CR หรือ CRQ ตามด้วยตัวเลข 12 หลัก เช่น CR202610103790 · CRQ000006456357'
   }
   if (!v) return 'กรุณากรอกเลข Ticket'
   return /^(?:TT|INC)[A-Z0-9._-]{3,29}$/.test(v) ? null : 'เลข Ticket ต้องขึ้นต้นด้วย TT หรือ INC (ใช้ได้ A–Z 0–9 . _ - ยาวไม่เกิน 32 ตัว)'

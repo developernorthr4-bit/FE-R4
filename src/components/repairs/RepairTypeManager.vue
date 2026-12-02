@@ -105,7 +105,7 @@ function close() {
         <button v-if="!draft" type="button" class="btn btn-primary btn-sm" :disabled="busy || loading" @click="startNew">+ เพิ่มประเภท</button>
       </div>
       <p class="text-sm text-base-content/70">
-        แต่ละประเภทกำหนดว่าเลขอ้างอิงเป็น Ticket (ขึ้นต้น TT / INC) หรือ Plan Work (CR + ตัวเลข 12 หลัก) ·
+        แต่ละประเภทกำหนดว่าเลขอ้างอิงเป็น Ticket (ขึ้นต้น TT / INC) หรือ Plan Work (CR / CRQ + ตัวเลข 12 หลัก) ·
         ทุกประเภทใช้เกณฑ์รูปและวิดีโอเดียวกัน · ไม่มีลบ ใช้ปิดใช้งานแทน
       </p>
 
