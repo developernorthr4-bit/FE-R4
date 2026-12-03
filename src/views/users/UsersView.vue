@@ -5,8 +5,9 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import ProvincePicker from '@/components/common/ProvincePicker.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
+import UserCreateDialog from '@/components/users/UserCreateDialog.vue'
 import { errorMessage } from '@/lib/api'
-import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL, type Role, type UserStatus } from '@/lib/roles'
+import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL, atLeast, type Role, type UserStatus } from '@/lib/roles'
 import { loadProvinces, type Province } from '@/services/provinces.api'
 import {
   activateUser, approveUser, createResetLink, listUsers, patchUser, rejectUser, suspendUser,
@@ -32,6 +33,15 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
 const resetLink = ref<{ username: string; url: string } | null>(null)
+
+/**
+ * dev สร้างบัญชีเอง + ลบบัญชีได้ทุกสถานะ (ผู้ใช้ขอ 2026-12-03 — ไว้ทำบัญชีทดสอบ)
+ * ซ่อนปุ่มอย่างเดียว BE (POST /users · DELETE /users/:id) เป็นคนบังคับจริง
+ */
+const isDev = computed(() => atLeast(auth.user?.role, 'dev'))
+const creating = ref(false)
+const deleting = ref<AdminUser | null>(null)
+const deleteBusy = ref(false)
 
 // ── กล่องแก้ไข/อนุมัติ ──
 const editing = ref<AdminUser | null>(null)
@@ -96,6 +106,23 @@ async function act(fn: () => Promise<unknown>, okMessage: string) {
   }
 }
 
+/** สร้างเสร็จ — สลับไปแท็บสถานะของบัญชีใหม่ให้เห็นในรายการทันที (watch(filter) โหลดให้เอง) */
+function onCreated(u: AdminUser) {
+  error.value = null
+  notice.value = `สร้างผู้ใช้ ${u.username} แล้ว`
+  if (filter.value !== 'all' && filter.value !== u.status) filter.value = u.status
+  else load()
+}
+
+async function confirmDelete() {
+  if (!deleting.value) return
+  const target = deleting.value
+  deleteBusy.value = true
+  await act(() => rejectUser(target.id), `ลบบัญชี ${target.username} แล้ว`)
+  deleteBusy.value = false
+  deleting.value = null
+}
+
 function openEdit(u: AdminUser) {
   editing.value = u
   editRole.value = u.role
@@ -155,6 +182,9 @@ async function copyLink() {
         <option v-for="c in companyOptions" :key="c" :value="c">{{ c }}</option>
         <option v-if="hasNoCompany || companyFilter === 'none'" value="none">ยังไม่มีบริษัท</option>
       </select>
+      <button v-if="isDev" type="button" class="btn btn-sm btn-primary ml-auto" @click="creating = true">
+        สร้างผู้ใช้
+      </button>
     </div>
 
     <div v-if="notice" role="status" class="alert alert-success mt-4 text-sm">
@@ -257,6 +287,11 @@ async function copyLink() {
                 >
                   คืนสิทธิ์
                 </button>
+                <button
+                  v-if="isDev" type="button" class="btn btn-sm btn-ghost text-error" @click="deleting = u"
+                >
+                  ลบบัญชี
+                </button>
               </template>
             </div>
           </div>
@@ -308,6 +343,30 @@ async function copyLink() {
           <BaseButton :loading="editBusy" @click="saveEdit">
             {{ approving ? 'อนุมัติ' : 'บันทึก' }}
           </BaseButton>
+        </div>
+      </div>
+    </div>
+
+    <UserCreateDialog
+      v-if="creating" :assignable="assignable" @close="creating = false" @created="onCreated"
+    />
+
+    <!-- ยืนยันลบบัญชีที่ใช้งานแล้ว/ถูกระงับ (dev) — คำขอที่รออนุมัติใช้ปุ่ม "ปฏิเสธ" เดิม -->
+    <div v-if="deleting" class="modal modal-open" @click.self="!deleteBusy && (deleting = null)">
+      <div class="modal-box max-w-md">
+        <h3 class="text-lg font-semibold">ลบบัญชี {{ deleting.username }}?</h3>
+        <p class="mt-2 text-sm">
+          {{ deleting.fullName ?? deleting.username }} · {{ deleting.email }}
+        </p>
+        <p class="mt-3 text-sm opacity-70">
+          ลบถาวร กู้คืนไม่ได้ — ถ้าบัญชีนี้เคยสร้างงานไว้ (บันทึกงาน Before / After · งานสำรวจ ·
+          ผลตรวจ/จองจุดซ่อม CM · งาน OLT Bot) ระบบจะไม่ให้ลบ ให้ใช้ "ระงับ" แทน
+        </p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-ghost" :disabled="deleteBusy" @click="deleting = null">
+            ยกเลิก
+          </button>
+          <BaseButton variant="error" :loading="deleteBusy" @click="confirmDelete">ลบบัญชี</BaseButton>
         </div>
       </div>
     </div>

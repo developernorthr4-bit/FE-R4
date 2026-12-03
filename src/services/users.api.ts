@@ -27,6 +27,27 @@ export async function listUsers(status?: UserStatus | 'all') {
   return res.data
 }
 
+/** POST /users — dev สร้างบัญชีให้เอง (บัญชีทดสอบ) · email ว่าง = BE เติม <ชื่อผู้ใช้>@r4.test */
+export type CreateUserInput = {
+  username: string
+  password: string
+  fullName: string
+  email: string
+  phone: string
+  companyId: number
+  role: Role
+  /** active = เข้าระบบได้ทันที · pending = ไว้ทดสอบขั้นอนุมัติ */
+  status: 'active' | 'pending'
+  /** null = ทุกจังหวัด */
+  provinceScope: number[] | null
+  groupId: number | null
+}
+
+export async function createUser(body: CreateUserInput) {
+  const res = await api.post<{ user: AdminUser }>('/users', body)
+  return res.data.user
+}
+
 export async function approveUser(id: string, role: Role, provinceScope: number[] | null) {
   const res = await api.post<{ user: AdminUser }>(`/users/${id}/approve`, { role, provinceScope })
   return res.data.user
