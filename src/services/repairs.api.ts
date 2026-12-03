@@ -98,6 +98,8 @@ export type RepairJobType = {
   jobCount?: number
 }
 
+export type RepairScope = 'all' | 'company' | 'own'
+
 export type RepairMeta = {
   driveReady: boolean
   photoMin: number
@@ -105,6 +107,10 @@ export type RepairMeta = {
   videoRetentionDays: number
   /** เห็นทุกบริษัท (dev / บริษัทผู้คุมงาน) — โชว์ตัวกรองบริษัท */
   scopeAll: boolean
+  /** ระดับการเห็น (BE รุ่นก่อน 2026-12-03 ไม่ส่ง) — all ทุกงาน · company admin เห็นทั้งบริษัท · own เฉพาะงานที่ตัวเองลง */
+  scope?: RepairScope
+  /** รหัสบริษัทของผู้ใช้ — ไม่มีบริษัท = null */
+  scopeCompany?: string | null
   companies: { id: number; code: string }[]
   /** ทุกประเภทรวมที่ปิดใช้งาน — ฟอร์มสร้างใหม่เลือกได้เฉพาะ isActive */
   types: RepairJobType[]

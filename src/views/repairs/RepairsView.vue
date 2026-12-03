@@ -12,8 +12,10 @@ import {
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * รายการบันทึกงาน Before / After (Track#B) — BE กรองให้แล้วว่าเห็นรายการของบริษัทไหน (dev/ผู้คุมงาน = ทุกบริษัท)
- * ตัวกรองบริษัทโชว์เฉพาะคนที่เห็นทุกบริษัท · ปุ่ม "ประเภทงาน" เฉพาะ admin ขึ้นไป
+ * รายการบันทึกงาน Before / After (Track#B) — BE กรองให้แล้วว่าเห็นรายการของใคร (auth/work-scope.ts ใน BE)
+ * dev/ผู้คุมงาน = ทุกบริษัท · admin = ทั้งบริษัท · editor/viewer = เฉพาะที่ตัวเองลง
+ * ตัวกรองบริษัทโชว์เฉพาะคนที่เห็นทุกบริษัท · "เฉพาะที่ฉันลง" ซ่อนเมื่อเห็นแค่ของตัวเองอยู่แล้ว
+ * ปุ่ม "ประเภทงาน" เฉพาะ admin ขึ้นไป
  */
 const PAGE_SIZE = 25
 
@@ -29,6 +31,19 @@ const page = computed(() => Math.floor((filters.offset ?? 0) / PAGE_SIZE) + 1)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 const photoMin = computed(() => meta.value?.photoMin ?? 3)
 const showTypes = ref(false)
+
+/** บอกผู้ใช้ว่ารายการนี้เป็นงานของใคร — BE เก่าไม่ส่ง scope = ไม่บอก */
+const scopeNote = computed(() => {
+  const m = meta.value
+  if (!m?.scope) return null
+  if (m.scope === 'all') return 'คุณเห็นงานของทุกบริษัท'
+  if (m.scope === 'company') {
+    return m.scopeCompany
+      ? `คุณเห็นงานทั้งบริษัท ${m.scopeCompany}`
+      : 'คุณยังไม่มีบริษัท — เห็นเฉพาะงานที่ตัวเองลง'
+  }
+  return 'คุณเห็นเฉพาะงานที่ตัวเองลง'
+})
 
 let seq = 0
 let qTimer: ReturnType<typeof setTimeout> | undefined
@@ -131,7 +146,7 @@ watch(() => [filters.status, filters.type, filters.company, filters.from, filter
             <span class="text-xs opacity-70">ถึง</span>
             <input v-model="filters.to" type="date" class="input input-sm input-bordered w-full" @change="resetPage">
           </label>
-          <label class="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
+          <label v-if="meta?.scope !== 'own'" class="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
             <input v-model="filters.mine" type="checkbox" class="checkbox checkbox-sm" @change="resetPage">
             เฉพาะที่ฉันลง
           </label>
@@ -139,6 +154,7 @@ watch(() => [filters.status, filters.type, filters.company, filters.from, filter
             <button type="button" class="btn btn-ghost btn-sm" @click="clearFilters">ล้างตัวกรอง</button>
           </div>
         </div>
+        <p v-if="scopeNote" class="mt-2 text-xs opacity-70" data-testid="repair-scope-note">{{ scopeNote }}</p>
       </div>
     </div>
 
