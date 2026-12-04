@@ -376,8 +376,8 @@ onBeforeRouteLeave(() => {
 
     <template v-else-if="isNew || job">
       <div v-if="!isNew && !can.edit" role="status" class="alert mb-4 text-sm">
-        <span v-if="can.add">รายการนี้ครบแล้ว — แก้ข้อมูลหรือลบไฟล์ได้เฉพาะผู้บันทึกข้อมูล (editor) ขึ้นไป · เพิ่มรูป/วิดีโอได้</span>
-        <span v-else>แก้ได้เฉพาะเจ้าของรายการหรือผู้บันทึกข้อมูล (editor) ขึ้นไป</span>
+        <span v-if="can.add">รายการนี้ครบแล้ว — แก้ข้อมูลหรือลบไฟล์ได้เฉพาะ Editor ขึ้นไป · เพิ่มรูป/วิดีโอได้</span>
+        <span v-else>แก้ได้เฉพาะเจ้าของรายการหรือ Editor ขึ้นไป</span>
       </div>
 
       <!-- ข้อมูลหลัก -->
@@ -569,7 +569,7 @@ onBeforeRouteLeave(() => {
               ส่งได้ — สถานะจะเป็น Pending แล้วเพิ่มทีหลังได้ ระบบเปลี่ยนเป็น "ครบแล้ว" เองเมื่อครบ
             </p>
             <p v-if="pendingServer" class="opacity-70">ไฟล์ที่อัปโหลดค้าง {{ pendingServer }} ไฟล์จะไม่ถูกนับ</p>
-            <p class="opacity-70">เมื่อครบแล้ว แก้ข้อมูล/ลบไฟล์ได้เฉพาะผู้บันทึกข้อมูล (editor) ขึ้นไป</p>
+            <p class="opacity-70">เมื่อครบแล้ว แก้ข้อมูล/ลบไฟล์ได้เฉพาะ Editor ขึ้นไป</p>
           </div>
         </template>
         <template v-else>

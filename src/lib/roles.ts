@@ -18,10 +18,10 @@ export const ROLE_LEVEL: Record<Role, number> = {
 }
 
 export const ROLE_LABEL: Record<Role, string> = {
-  viewer: 'ผู้ดูข้อมูล',
-  editor: 'ผู้บันทึกข้อมูล',
-  admin: 'ผู้ดูแลระบบ',
-  dev: 'ผู้พัฒนาระบบ',
+  viewer: 'Viewer',
+  editor: 'Editor',
+  admin: 'Admin',
+  dev: 'Dev',
 }
 
 export const STATUS_LABEL: Record<UserStatus, string> = {

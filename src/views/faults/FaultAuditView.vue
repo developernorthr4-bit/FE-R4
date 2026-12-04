@@ -366,7 +366,7 @@ const gmaps = computed(() => (fault.value?.lat !== null && fault.value?.lat !== 
               <h2 class="text-sm font-semibold">ผลตรวจ (Audit)</h2>
               <span v-if="audit" class="text-xs opacity-60">โดย {{ audit.auditorName }} · {{ formatDateTime(audit.updatedAt) }}</span>
             </div>
-            <p v-if="!canAudit" class="text-xs opacity-60">บันทึกผลได้เฉพาะผู้บันทึกข้อมูลขึ้นไป</p>
+            <p v-if="!canAudit" class="text-xs opacity-60">บันทึกผลได้เฉพาะ Editor ขึ้นไป</p>
 
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="form-control sm:col-span-2">
