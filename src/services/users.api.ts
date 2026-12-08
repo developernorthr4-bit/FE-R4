@@ -7,9 +7,11 @@ export type AdminUser = {
   email: string
   fullName: string | null
   phone: string | null
-  /** รหัสบริษัท — แก้ไม่ได้จากหน้านี้ (dev ตั้งที่ /settings/permissions) */
+  /** รหัสบริษัท — dev เปลี่ยนได้ที่กล่องแก้ไข (companyId) หรือที่ /settings/permissions */
   company: string | null
   companyId: number | null
+  /** กลุ่มสิทธิ์รายหน้า */
+  groupId: number | null
   role: Role
   status: UserStatus
   provinceScope: number[] | null
@@ -48,14 +50,31 @@ export async function createUser(body: CreateUserInput) {
   return res.data.user
 }
 
-export async function approveUser(id: string, role: Role, provinceScope: number[] | null) {
-  const res = await api.post<{ user: AdminUser }>(`/users/${id}/approve`, { role, provinceScope })
+/**
+ * ช่องข้อมูลบัญชี — dev เท่านั้น (ผู้ใช้ตัดสิน 2026-12-08 · BE ตอบ 403 ถ้า admin ส่งมา)
+ * ส่งเฉพาะช่องที่เปลี่ยน · phone '' = ลบเบอร์ · companyId/groupId null = ถอดออก
+ * password = ตั้งรหัสใหม่ → BE ตัดเซสชันเดิมทุกเครื่อง + ลิงก์รีเซ็ตที่ค้าง
+ */
+export type AccountEdits = Partial<{
+  username: string
+  email: string
+  fullName: string
+  phone: string
+  companyId: number | null
+  groupId: number | null
+  password: string
+}>
+
+/** อนุมัติ — dev ส่ง account มาด้วยได้ (แก้ชื่อที่สะกดผิดแล้วอนุมัติในคำขอเดียว) */
+export async function approveUser(
+  id: string, role: Role, provinceScope: number[] | null, account: AccountEdits = {},
+) {
+  const res = await api.post<{ user: AdminUser }>(`/users/${id}/approve`, { ...account, role, provinceScope })
   return res.data.user
 }
 
-export async function patchUser(id: string, patch: Partial<{
+export async function patchUser(id: string, patch: AccountEdits & Partial<{
   role: Role; provinceScope: number[] | null
-  fullName: string; phone: string
 }>) {
   const res = await api.patch<{ user: AdminUser }>(`/users/${id}`, patch)
   return res.data.user

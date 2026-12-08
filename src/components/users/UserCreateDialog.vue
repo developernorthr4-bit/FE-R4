@@ -5,6 +5,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseField from '@/components/ui/BaseField.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import { errorMessage } from '@/lib/api'
+import { randomPassword as makePassword } from '@/lib/random-password'
 import { ROLE_LABEL, type Role } from '@/lib/roles'
 import { getCompanies, type CompanyOption } from '@/services/auth.api'
 import { getPermissionGroups, type PermissionGroup } from '@/services/permissions.api'
@@ -54,12 +55,8 @@ onMounted(async () => {
   loading.value = false
 })
 
-/** ไม่มีตัวที่สับสนง่าย (0/O 1/l/I) เพราะต้องพิมพ์ตามบนมือถือบ่อย */
-const PASSWORD_CHARS = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-
 function randomPassword() {
-  const bytes = crypto.getRandomValues(new Uint32Array(12))
-  form.password = Array.from(bytes, (n) => PASSWORD_CHARS[n % PASSWORD_CHARS.length]).join('')
+  form.password = makePassword()
   showPassword.value = true
 }
 

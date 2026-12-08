@@ -2,16 +2,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
-import ProvincePicker from '@/components/common/ProvincePicker.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseSelect from '@/components/ui/BaseSelect.vue'
 import UserCreateDialog from '@/components/users/UserCreateDialog.vue'
+import UserEditDialog from '@/components/users/UserEditDialog.vue'
 import { errorMessage } from '@/lib/api'
 import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL, atLeast, type Role, type UserStatus } from '@/lib/roles'
 import { loadProvinces, type Province } from '@/services/provinces.api'
 import {
-  activateUser, approveUser, createResetLink, listUsers, patchUser, rejectUser, suspendUser,
-  type AdminUser,
+  activateUser, createResetLink, listUsers, rejectUser, suspendUser, type AdminUser,
 } from '@/services/users.api'
 import { useAuthStore } from '@/stores/auth'
 import { formatDateTime } from '@/lib/format'
@@ -43,13 +41,8 @@ const creating = ref(false)
 const deleting = ref<AdminUser | null>(null)
 const deleteBusy = ref(false)
 
-// ── กล่องแก้ไข/อนุมัติ ──
+// ── กล่องแก้ไข/อนุมัติ (components/users/UserEditDialog.vue) — dev เห็นช่องข้อมูลบัญชีเพิ่ม ──
 const editing = ref<AdminUser | null>(null)
-const editRole = ref<Role>('viewer')
-const editScope = ref<number[]>([])
-const editAll = ref(false)
-const editBusy = ref(false)
-const approving = computed(() => editing.value?.status === 'pending')
 
 const provinceName = computed(() => new Map(provinces.value.map((p) => [p.id, p.nameTh])))
 
@@ -124,33 +117,16 @@ async function confirmDelete() {
 }
 
 function openEdit(u: AdminUser) {
+  error.value = null
+  notice.value = null
   editing.value = u
-  editRole.value = u.role
-  editAll.value = u.provinceScope === null
-  editScope.value = u.provinceScope ?? []
 }
 
-async function saveEdit() {
-  if (!editing.value) return
-  const target = editing.value
-  editBusy.value = true
-  try {
-    const scope = editAll.value ? null : editScope.value
-    if (target.status === 'pending') {
-      await approveUser(target.id, editRole.value, scope)
-      notice.value = `อนุมัติ ${target.username} แล้ว`
-    } else {
-      await patchUser(target.id, { role: editRole.value, provinceScope: scope })
-      notice.value = `บันทึกการแก้ไข ${target.username} แล้ว`
-    }
-    editing.value = null
-    await load()
-  } catch (err) {
-    error.value = errorMessage(err, 'บันทึกไม่สำเร็จ')
-    editing.value = null
-  } finally {
-    editBusy.value = false
-  }
+/** บันทึกแล้ว — ข้อผิดพลาดโชว์ในกล่องเอง (กล่องไม่ปิด ให้แก้ช่องที่ผิดต่อได้) */
+function onSaved(_u: AdminUser, message: string) {
+  editing.value = null
+  notice.value = message
+  load()
 }
 
 async function copyLink() {
@@ -299,53 +275,11 @@ async function copyLink() {
       </div>
     </div>
 
-    <!--
-      กล่องอนุมัติ/แก้ไข
-      ตัวเลือกบทบาทมาจาก assignableRoles ที่ BE ส่งมา ไม่ได้ hardcode ฝั่งนี้
-    -->
-    <div v-if="editing" class="modal modal-open" @click.self="editing = null">
-      <div class="modal-box max-w-lg">
-        <h3 class="text-lg font-semibold">{{ approving ? 'ตรวจและอนุมัติ' : 'แก้ไขผู้ใช้' }}</h3>
-        <p class="mt-1 text-sm opacity-70">
-          {{ editing.fullName ?? editing.username }} · {{ editing.email }}
-          <template v-if="editing.phone"> · {{ editing.phone }}</template>
-        </p>
-        <p class="mt-1 text-sm">
-          บริษัท: <span class="font-medium">{{ editing.company ?? 'ยังไม่มีบริษัท' }}</span>
-          <span class="text-xs opacity-60"> — เปลี่ยนได้เฉพาะ dev ที่หน้าสิทธิ์รายหน้า (บริษัทกำหนดหน้าที่เข้าได้)</span>
-        </p>
-
-        <p v-if="approving" class="mt-3 text-xs opacity-60">
-          จังหวัดด้านล่างคือค่าที่ผู้สมัครติ๊กมาเอง ถือเป็นคำขอ — แก้ให้ตรงกับความจริงก่อนอนุมัติได้
-        </p>
-
-        <div class="mt-4 flex flex-col gap-4">
-          <BaseSelect v-model="editRole" label="บทบาท" :disabled="editBusy">
-            <option v-for="r in assignable" :key="r" :value="r">{{ ROLE_LABEL[r] }}</option>
-            <!-- role ปัจจุบันอาจสูงกว่าที่เราแต่งตั้งได้ ต้องมีให้เห็นไม่งั้น select จะว่าง -->
-            <option v-if="!assignable.includes(editing.role)" :value="editing.role" disabled>
-              {{ ROLE_LABEL[editing.role] }} (แก้ไม่ได้)
-            </option>
-          </BaseSelect>
-
-          <div class="form-control">
-            <label class="label"><span class="label-text font-medium">จังหวัดที่ดูแล</span></label>
-            <ProvincePicker
-              v-model:selected="editScope" v-model:all="editAll" allow-all :disabled="editBusy"
-            />
-          </div>
-        </div>
-
-        <div class="modal-action">
-          <button type="button" class="btn btn-ghost" :disabled="editBusy" @click="editing = null">
-            ยกเลิก
-          </button>
-          <BaseButton :loading="editBusy" @click="saveEdit">
-            {{ approving ? 'อนุมัติ' : 'บันทึก' }}
-          </BaseButton>
-        </div>
-      </div>
-    </div>
+    <!-- กล่องอนุมัติ/แก้ไข — ตัวเลือกบทบาทมาจาก assignableRoles ที่ BE ส่งมา ไม่ได้ hardcode ฝั่งนี้ -->
+    <UserEditDialog
+      v-if="editing" :user="editing" :assignable="assignable" :is-dev="isDev"
+      @close="editing = null" @saved="onSaved"
+    />
 
     <UserCreateDialog
       v-if="creating" :assignable="assignable" @close="creating = false" @created="onCreated"
