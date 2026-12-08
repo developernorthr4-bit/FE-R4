@@ -306,6 +306,20 @@ export async function submitRepair(id: string): Promise<{ job: RepairJob; comple
   return (await api.post<{ job: RepairJob; completeness: Completeness }>(`/repairs/${id}/submit`)).data
 }
 
+export type PlanworkHint = { refNo: string; subject: string | null; itsmStatus: string | null; startAt: string | null; endAt: string | null }
+
+/**
+ * เลข PW นี้อยู่ในแผนงานที่นำเข้าไว้ไหม (BE GET /repairs/pw/:no) — คำใบ้ใต้ช่องเลข กันพิมพ์ผิด ไม่บังคับ
+ * BE ตัวก่อนหน้ายังไม่มี route นี้ (404) → ถือว่าไม่รู้ (undefined) ไม่ใช่ "ไม่พบ"
+ */
+export async function lookupPlanworkRef(no: string): Promise<PlanworkHint | null | undefined> {
+  try {
+    return (await api.get<{ plan: PlanworkHint | null }>(`/repairs/pw/${encodeURIComponent(no)}`)).data.plan
+  } catch {
+    return undefined
+  }
+}
+
 export async function listRepairTypes(): Promise<RepairJobType[]> {
   return (await api.get<{ types: RepairJobType[] }>('/repairs/types')).data.types
 }

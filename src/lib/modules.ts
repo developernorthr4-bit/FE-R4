@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import {
   BatteryCharging,
   Bot,
+  CalendarClock,
   Camera,
   ClipboardCheck,
   KeyRound,
@@ -254,6 +255,14 @@ export const MODULES: AppModule[] = [
     page: 'repairs',
     label: 'บันทึกงาน Before / After',
     description: 'หลักฐานการเข้าทำงานต่อ Ticket หรือ Plan Work — รูปก่อน/หลังทำ และวิดีโอ 3 ช่วง เก็บบน Google Drive',
+    group: 'track#b',
+  },
+  {
+    to: '/planwork',
+    icon: CalendarClock,
+    page: 'planwork',
+    label: 'แผนงาน (Planwork)',
+    description: 'งาน CR / CRQ จากแผนงานรายวัน — เลยเวลาสิ้นสุดแล้วยังไม่มีบันทึกงาน Before / After = Overrun',
     group: 'track#b',
   },
   {

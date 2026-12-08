@@ -112,6 +112,11 @@ const router = createRouter({
     { path: '/repairs/:id', name: 'repair-detail', component: () => import('../views/repairs/RepairDetailView.vue'), meta: { requiresAuth: true, page: 'repairs', remountOnParams: true } },
     { path: '/repairs/:id/edit', name: 'repair-edit', component: () => import('../views/repairs/RepairFormView.vue'), meta: { requiresAuth: true, page: 'repairs', remountOnParams: true } },
 
+    // แผนงาน (Planwork) + Overrun — หน้า optIn · นำเข้า Admin ขึ้นไป (BE requireRole) · /planwork/import ต้องมาก่อน /:refNo
+    { path: '/planwork', name: 'planwork', component: () => import('../views/planwork/PlanworkView.vue'), meta: { requiresAuth: true, page: 'planwork' } },
+    { path: '/planwork/import', name: 'planwork-import', component: () => import('../views/planwork/PlanworkImportView.vue'), meta: { requiresAuth: true, page: 'planwork', minRole: 'admin' } },
+    { path: '/planwork/:refNo', name: 'planwork-detail', component: () => import('../views/planwork/PlanworkDetailView.vue'), meta: { requiresAuth: true, page: 'planwork', remountOnParams: true } },
+
     { path: '/users', name: 'users', component: () => import('../views/users/UsersView.vue'), meta: { requiresAuth: true, page: 'users', minRole: 'admin' } },
 
     // OLT Bot — ต้อง editor ขึ้นไป ต่างจาก /sites/manage ที่เปิดให้ viewer ดูได้

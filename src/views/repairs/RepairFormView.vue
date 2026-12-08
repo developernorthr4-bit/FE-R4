@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
@@ -11,10 +11,10 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import { errorMessage } from '@/lib/api'
 import { todayLocal } from '@/lib/format'
 import {
-  addVideoLink, completenessOf, createRepair, deleteMedia, deleteRepair, formatLatLng, getRepair, getRepairMeta, linkError,
+  addVideoLink, completenessOf, createRepair, deleteMedia, deleteRepair, formatLatLng, getRepair, getRepairMeta, linkError, lookupPlanworkRef,
   MEDIA_KIND_LABEL, normRef, parseLatLng, REF_FIELD, refError, REPAIR_STATUS_BADGE, REPAIR_STATUS_HINT, REPAIR_STATUS_LABEL,
   submitRepair, updateRepair, VIDEO_PHASE_LABEL, VIDEO_PHASES,
-  type RepairDetail, type RepairJobType, type RepairMedia, type RepairMeta, type RepairStatus, type VideoPhase,
+  type PlanworkHint, type RepairDetail, type RepairJobType, type RepairMedia, type RepairMeta, type RepairStatus, type VideoPhase,
 } from '@/services/repairs.api'
 import { useAuthStore } from '@/stores/auth'
 import { useFlashStore } from '@/stores/flash'
@@ -66,6 +66,25 @@ const typeOptions = computed<RepairJobType[]>(() => {
 const selectedType = computed(() => (meta.value?.types ?? []).find((t) => t.id === form.jobTypeId) ?? null)
 const refKind = computed(() => selectedType.value?.refKind ?? job.value?.refKind ?? 'ticket')
 const refField = computed(() => REF_FIELD[refKind.value])
+
+/**
+ * เลข PW ที่กรอกอยู่ในแผนงานที่นำเข้าไว้ไหม (หน้า /planwork) — คำใบ้กันพิมพ์ผิด ไม่บังคับ
+ * เลขผิด = งานในแผนกลายเป็น Overrun ทั้งที่ช่างลงแล้ว · undefined = ยังไม่รู้ · null = ไม่พบในแผน
+ */
+const pwHint = ref<PlanworkHint | null | undefined>(undefined)
+let pwTimer: ReturnType<typeof setTimeout> | undefined
+let pwSeq = 0
+watch(() => [refKind.value, normRef(form.ticketNo)] as const, ([kind, no]) => {
+  clearTimeout(pwTimer)
+  pwHint.value = undefined
+  const my = ++pwSeq
+  if (kind !== 'pw' || refError('pw', no)) return
+  pwTimer = setTimeout(async () => {
+    const r = await lookupPlanworkRef(no)
+    if (my === pwSeq) pwHint.value = r
+  }, 300)
+}, { immediate: true })
+
 const coordParsed = computed(() => parseLatLng(form.coord))
 const mapLink = computed(() => {
   const p = coordParsed.value
@@ -348,7 +367,10 @@ function onBeforeUnload(e: BeforeUnloadEvent) {
   e.returnValue = ''
 }
 onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  clearTimeout(pwTimer)
+})
 onBeforeRouteLeave(() => {
   if (!uploads.busy.value) return true
   return window.confirm('ยังอัปโหลดไม่เสร็จ — ออกจากหน้านี้แล้วไฟล์ที่ค้างจะต้องเลือกใหม่ ออกเลยไหม?')
@@ -403,6 +425,10 @@ onBeforeRouteLeave(() => {
                 v-model="form.ticketNo" type="text" maxlength="32" class="input input-bordered input-sm w-full font-mono uppercase"
                 :placeholder="refField.placeholder" :disabled="!can.edit || saving" autocomplete="off"
               >
+              <span v-if="pwHint" class="line-clamp-2 text-xs text-success" :title="pwHint.subject ?? ''" data-testid="pw-hint">
+                ตรงกับแผนงาน: {{ pwHint.subject ?? pwHint.refNo }}
+              </span>
+              <span v-else-if="pwHint === null" class="text-xs text-warning" data-testid="pw-hint">ไม่พบในแผนงานที่นำเข้า — ตรวจเลขอีกครั้ง</span>
             </label>
             <label class="flex flex-col gap-1">
               <span class="text-sm font-medium">วันที่ทำงาน <span class="text-error">*</span></span>
