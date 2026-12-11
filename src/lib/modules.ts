@@ -262,7 +262,7 @@ export const MODULES: AppModule[] = [
     icon: CalendarClock,
     page: 'planwork',
     label: 'แผนงาน (Planwork)',
-    description: 'งาน CR (SCCD) / CRQ (ITSM) จากไฟล์ Excel — เลยเวลาสิ้นสุดแล้วยังไม่มีบันทึกงาน Before / After = Overrun',
+    description: 'งาน CR (SCCD) / CRQ (ITSM) จากไฟล์ Excel — เลยเวลาสิ้นสุดแล้วสถานะในระบบต้นทางยังไม่ Closed = Overrun',
     group: 'track#b',
   },
   {

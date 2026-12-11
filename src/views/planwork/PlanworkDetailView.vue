@@ -14,7 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * งานในแผน 1 งาน — ข้อมูลจากไฟล์ ITSM / SCCD ที่นำเข้า (แถวเก่า: ข้อความแผนงาน) + บันทึกงาน Before / After ที่เลขตรงกัน (ทุกบริษัท)
+ * งานในแผน 1 งาน — ข้อมูลจากไฟล์ ITSM / SCCD ที่นำเข้า (แถวเก่า: ข้อความแผนงาน) + บันทึกงาน Before / After ที่เลขตรงกัน (ทุกบริษัท · ข้อมูลเสริม ไม่มีผลกับสถานะ ตั้งแต่ 2026-12-11)
  * SCCD: CI ที่กระทบ แยกกลุ่มตามประเภท — CI ที่เป็นรหัสสถานี หรือ OLT ที่รู้ว่าอยู่สถานีไหน ลิงก์ไปหน้าสถานี
  * dev: ยกเว้น (ต้องมีเหตุผล) / ยกเลิกยกเว้น / ลบงานออกจากแผน
  */
@@ -242,6 +242,7 @@ onMounted(() => {
           <h2 class="font-semibold">
             บันทึกงาน Before / After <span class="text-sm font-normal opacity-60">ส่งแล้ว {{ submitted }} รายการ</span>
           </h2>
+          <p class="text-xs opacity-60" data-testid="plan-records-note">ข้อมูลเสริม — ไม่มีผลกับ Overrun (Overrun ดูจากสถานะในระบบต้นทาง)</p>
           <p v-if="!detail.records.length" class="text-sm opacity-70">
             ยังไม่มีบันทึกงานที่ใช้เลข <span class="font-mono">{{ plan.refNo }}</span> — ช่างลงที่หน้า "บันทึกงาน Before / After" โดยเลือกประเภทงานแบบ PW แล้วกรอกเลขนี้
           </p>
@@ -260,7 +261,7 @@ onMounted(() => {
                   <td class="whitespace-nowrap">{{ r.companyCode ?? 'ไม่มีบริษัท' }}</td>
                   <td>
                     <span class="badge badge-sm whitespace-nowrap" :class="REPAIR_STATUS_BADGE[r.status]" :title="REPAIR_STATUS_HINT[r.status]">{{ REPAIR_STATUS_LABEL[r.status] }}</span>
-                    <span v-if="r.status === 'draft'" class="ml-1 text-xs text-warning">ยังไม่นับ</span>
+                    <span v-if="r.status === 'draft'" class="ml-1 text-xs text-warning">ยังไม่กดส่ง</span>
                   </td>
                   <td class="whitespace-nowrap text-xs">{{ formatDateTime(r.submittedAt) }}</td>
                 </tr>
@@ -281,7 +282,7 @@ onMounted(() => {
             </button>
           </div>
           <template v-else>
-            <p class="text-sm opacity-70">ปิดไม่ให้นับ Overrun โดยไม่ต้องมีบันทึกงาน Before / After — เฉพาะ Dev · ต้องใส่เหตุผล</p>
+            <p class="text-sm opacity-70">ปิดไม่ให้นับ Overrun ทั้งที่สถานะในระบบต้นทางยังไม่ Closed — เฉพาะ Dev · ต้องใส่เหตุผล</p>
             <textarea
               v-model="waiveReason" rows="2" maxlength="500" class="textarea textarea-bordered w-full text-sm"
               placeholder="เช่น งานยกเลิก · ไม่ใช่งานลงพื้นที่ของทีม" data-testid="plan-waive-reason"
@@ -359,7 +360,7 @@ onMounted(() => {
       <section v-if="detail.can.delete" class="card mb-4 border border-error/30 bg-base-100">
         <div class="card-body gap-2 p-4">
           <h2 class="font-semibold">ลบงานออกจากแผน</h2>
-          <p class="text-sm opacity-70">เฉพาะ Dev — ใช้เมื่อนำเข้าผิด · นำเข้าข้อความที่มีเลขนี้อีกครั้ง งานจะกลับมาเป็นงานใหม่</p>
+          <p class="text-sm opacity-70">เฉพาะ Dev — ใช้เมื่อนำเข้าผิด · นำเข้าไฟล์ที่มีเลขนี้อีกครั้ง งานจะกลับมาเป็นงานใหม่</p>
           <div v-if="!confirmDelete">
             <button type="button" class="btn btn-sm btn-outline btn-error" :disabled="busy" data-testid="plan-delete" @click="confirmDelete = true">ลบงานนี้</button>
           </div>

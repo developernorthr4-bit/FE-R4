@@ -11,7 +11,8 @@ import {
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * แผนงาน (Planwork) + Overrun — รายการงาน CR (SCCD) / CRQ (ITSM) ที่นำเข้า พร้อมสถานะเทียบกับบันทึกงาน Before / After
+ * แผนงาน (Planwork) + Overrun — รายการงาน CR (SCCD) / CRQ (ITSM) ที่นำเข้า พร้อมสถานะตามสถานะในระบบต้นทาง
+ * (ตั้งแต่ 2026-12-11 — คอลัมน์ Before / After เป็นข้อมูลเสริม ไม่มีผลกับสถานะ)
  * ปุ่มสถานะด้านบนนับตามตัวกรองอื่น (ไม่รวมตัวกรองสถานะ) · ปุ่มนำเข้าเฉพาะ Admin ขึ้นไป (BE บอกใน can)
  */
 const PAGE_SIZE = 50
@@ -79,7 +80,7 @@ watch(() => [filters.status, filters.from, filters.to, filters.offset], () => { 
 
 <template>
   <AppLayout>
-    <PageHeader title="แผนงาน (Planwork)" description="งาน CR (SCCD) / CRQ (ITSM) ที่นำเข้าจากไฟล์ Excel — เลยเวลาสิ้นสุดแล้วยังไม่มีบันทึกงาน Before / After = Overrun">
+    <PageHeader title="แผนงาน (Planwork)" description="งาน CR (SCCD) / CRQ (ITSM) ที่นำเข้าจากไฟล์ Excel — เลยเวลาสิ้นสุดแล้วสถานะในระบบต้นทางยังไม่ Closed = Overrun">
       <template #actions>
         <RouterLink v-if="data?.can.import" to="/planwork/import" class="btn btn-primary">นำเข้าแผนงาน</RouterLink>
       </template>
@@ -150,7 +151,7 @@ watch(() => [filters.status, filters.from, filters.to, filters.offset], () => { 
               <th class="min-w-64">หัวข้อ</th>
               <th>เริ่ม / สิ้นสุด</th>
               <th>สถานะต้นทาง</th>
-              <th class="text-right">Before / After</th>
+              <th class="text-right" title="บันทึกงาน Before / After ที่ส่งแล้ว — ข้อมูลเสริม ไม่มีผลกับ Overrun">Before / After</th>
             </tr>
           </thead>
           <tbody>
@@ -175,7 +176,7 @@ watch(() => [filters.status, filters.from, filters.to, filters.offset], () => { 
               </td>
               <td class="whitespace-nowrap text-right">
                 {{ r.records || '—' }}
-                <span v-if="r.drafts" class="block text-xs text-warning" title="ช่างลงไว้แล้วแต่ยังไม่กดส่ง — ยังไม่นับ">ร่าง {{ r.drafts }}</span>
+                <span v-if="r.drafts" class="block text-xs text-warning" title="ช่างลงไว้แล้วแต่ยังไม่กดส่ง">ร่าง {{ r.drafts }}</span>
               </td>
             </tr>
           </tbody>

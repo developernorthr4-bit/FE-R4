@@ -69,7 +69,7 @@ const refField = computed(() => REF_FIELD[refKind.value])
 
 /**
  * เลข PW ที่กรอกอยู่ในแผนงานที่นำเข้าไว้ไหม (หน้า /planwork) — คำใบ้กันพิมพ์ผิด ไม่บังคับ
- * เลขผิด = งานในแผนกลายเป็น Overrun ทั้งที่ช่างลงแล้ว · undefined = ยังไม่รู้ · null = ไม่พบในแผน
+ * เลขผิด = บันทึกไม่โผล่ในหน้ารายละเอียดของแผนงาน (ไม่มีผลกับ Overrun แล้ว ตั้งแต่ 2026-12-11) · undefined = ยังไม่รู้ · null = ไม่พบในแผน
  */
 const pwHint = ref<PlanworkHint | null | undefined>(undefined)
 let pwTimer: ReturnType<typeof setTimeout> | undefined

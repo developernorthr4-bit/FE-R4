@@ -7,17 +7,18 @@ export type { PlanSystem } from '../lib/planwork-excel'
  * แผนงาน (Planwork) + Overrun — BE src/routes/planwork.ts
  *
  * admin ขึ้นไปนำเข้าไฟล์ Excel ของ ITSM (งาน CRQ) / SCCD (งาน CR) — ตั้งแต่ 2026-12-11 แทนการวางข้อความแผนงานรายวัน
- * สถานะคำนวณสดที่ BE: มีบันทึก Before / After ที่เลข PW ตรงกันและกดส่งแล้ว = มีแล้ว > สถานะต้นทางยกเลิก
- * > dev ยกเว้น > ไม่มีเวลาสิ้นสุด > เลยเวลาสิ้นสุด = Overrun > ยังไม่ถึงกำหนด
+ * สถานะคำนวณสดที่ BE (กติกาใหม่ 2026-12-11 ดูสถานะต้นทาง): Closed = ปิดแล้ว > Cancelled/Canceled/Rejected = ยกเลิก
+ * > dev ยกเว้น > ไม่มีเวลาสิ้นสุด > ยังไม่ Closed และเลยเวลาสิ้นสุด = Overrun > ยังไม่ถึงกำหนด
+ * บันทึก Before / After ที่เลข PW ตรงกัน = ข้อมูลเสริม ไม่มีผลกับสถานะ
  */
-export type PlanStatus = 'overrun' | 'waiting' | 'no_end' | 'done' | 'waived' | 'cancelled'
-export const PLAN_STATUSES: readonly PlanStatus[] = ['overrun', 'waiting', 'no_end', 'done', 'waived', 'cancelled']
+export type PlanStatus = 'overrun' | 'waiting' | 'no_end' | 'closed' | 'waived' | 'cancelled'
+export const PLAN_STATUSES: readonly PlanStatus[] = ['overrun', 'waiting', 'no_end', 'closed', 'waived', 'cancelled']
 
 export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
   overrun: 'Overrun',
   waiting: 'ยังไม่ถึงกำหนด',
   no_end: 'ไม่มีกำหนดเสร็จ',
-  done: 'มี Before / After แล้ว',
+  closed: 'ปิดแล้ว',
   waived: 'ยกเว้น',
   cancelled: 'ยกเลิก',
 }
@@ -25,17 +26,17 @@ export const PLAN_STATUS_BADGE: Record<PlanStatus, string> = {
   overrun: 'badge-error',
   waiting: 'badge-info badge-outline',
   no_end: 'badge-ghost',
-  done: 'badge-success',
+  closed: 'badge-success',
   waived: 'badge-neutral',
   cancelled: 'badge-outline',
 }
 export const PLAN_STATUS_HINT: Record<PlanStatus, string> = {
-  overrun: 'เลยเวลาสิ้นสุดตามแผนแล้ว แต่ยังไม่มีบันทึกงาน Before / After ที่ส่งแล้ว',
+  overrun: 'เลยเวลาสิ้นสุดตามแผนแล้ว แต่สถานะในระบบต้นทางยังไม่ Closed',
   waiting: 'ยังไม่ถึงเวลาสิ้นสุดตามแผน',
   no_end: 'ไม่มีเวลาสิ้นสุดในไฟล์ที่นำเข้า — ไม่นับ Overrun จนกว่าจะนำเข้าไฟล์ที่มีเวลา',
-  done: 'มีบันทึกงาน Before / After ที่เลข PW ตรงกันและกดส่งแล้ว',
+  closed: 'สถานะในระบบต้นทาง (ITSM / SCCD) เป็น Closed — ปิดหลังเลยกำหนดก็ไม่นับ Overrun',
   waived: 'dev ยกเว้นไว้ ไม่นับ Overrun',
-  cancelled: 'สถานะในระบบต้นทาง (ITSM / SCCD) เป็นยกเลิก — ไม่นับ Overrun',
+  cancelled: 'สถานะในระบบต้นทาง (ITSM / SCCD) เป็น Cancelled หรือ Rejected — ไม่นับ Overrun',
 }
 
 /** ระบบต้นทาง — null = นำเข้าจากข้อความแผนงานแบบเดิม (เลิกใช้แล้ว) */
