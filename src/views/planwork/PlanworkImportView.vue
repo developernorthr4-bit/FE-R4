@@ -1,74 +1,109 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/lib/api'
-import { formatDate, formatDateTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
+import { readPlanworkFile, type PlanFile, type PlanSystem } from '@/lib/planwork-excel'
 import {
-  CHANGE_LABEL, impactLabel, importPlanwork, previewPlanworkImport, readTextFile,
-  type ImportPreview, type PlanWarning, type PreviewItem,
+  CHANGE_LABEL, impactLabel, importPlanwork, previewPlanworkImport, SOURCE_LABEL,
+  type ImportPayload, type ImportPreview, type ImportWarning, type PreviewItem,
 } from '@/services/planwork.api'
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * นำเข้าแผนงานรายวัน (Admin ขึ้นไป) — วางข้อความหรือเลือกไฟล์ .txt → ดูตัวอย่าง → บันทึก
+ * นำเข้าแผนงาน (Admin ขึ้นไป) — เลือกไฟล์ Excel ของ ITSM และ/หรือ SCCD → ดูตัวอย่าง (อัตโนมัติ) → บันทึก
+ * ผู้ใช้ขอ 2026-12-11 — แทนการวางข้อความแผนงานรายวัน (เลิกใช้)
  *
- * นำเข้าทั้งข้อความ ไม่มีให้เลือกทีละงาน (ผู้ใช้ตกลง 2026-12-08 — ไม่งั้นเลี่ยง Overrun ได้โดยไม่ผ่าน dev)
- * ตอนบันทึก BE แยกข้อความใหม่เองอีกรอบ ไม่เชื่อผลตัวอย่าง · แก้ข้อความหลังดูตัวอย่าง = ต้องดูตัวอย่างใหม่
+ * ระบบดูหัวตารางเองว่าไฟล์ไหนเป็นของระบบไหน · ระบบละ 1 ไฟล์ (เลือกไฟล์ระบบเดิมอีกครั้ง = แทนไฟล์เดิม)
+ * นำเข้าทั้งไฟล์ ไม่มีให้เลือกทีละงาน (ผู้ใช้ตกลง 2026-12-08 — ไม่งั้นเลี่ยง Overrun ได้โดยไม่ผ่าน dev)
+ * ตอนบันทึก BE แปลงแถวใหม่เองอีกรอบ ไม่เชื่อผลตัวอย่าง
  */
 const router = useRouter()
 const flash = useFlashStore()
 
-const text = ref('')
-const planDate = ref('')
-const fileName = ref<string | null>(null)
+const SYSTEMS: readonly PlanSystem[] = ['itsm', 'sccd']
+const files = ref<Partial<Record<PlanSystem, PlanFile>>>({})
+const reading = ref(false)
 const preview = ref<ImportPreview | null>(null)
-const previewWarnings = ref<PlanWarning[]>([])
+const previewWarnings = ref<ImportWarning[]>([])
 const busy = ref<'preview' | 'save' | null>(null)
 const error = ref<string | null>(null)
 
 const ACTION_LABEL: Record<PreviewItem['action'], string> = { new: 'ใหม่', update: 'อัปเดต', same: 'เหมือนเดิม' }
 const ACTION_BADGE: Record<PreviewItem['action'], string> = { new: 'badge-success', update: 'badge-warning', same: 'badge-ghost' }
-const SOURCE_DATE_LABEL: Record<ImportPreview['planDateSource'], string> = {
-  body: 'ตามที่เลือก',
-  header: 'อ่านจากหัวข้อในข้อความ',
-  today: 'ไม่พบวันที่ในข้อความ — ใช้วันนี้',
-}
 
+const hasFiles = computed(() => SYSTEMS.some((k) => files.value[k]))
 const warnings = computed(() => preview.value?.warnings ?? previewWarnings.value)
 const timeRange = (s: string | null, e: string | null) => (s || e ? `${formatDateTime(s)} – ${formatDateTime(e)}` : '—')
 
-// ข้อความ/วันที่เปลี่ยน = ตัวอย่างเดิมใช้ไม่ได้แล้ว
-watch([text, planDate], () => {
+function payload(): ImportPayload {
+  const p: ImportPayload = {}
+  for (const k of SYSTEMS) {
+    const f = files.value[k]
+    if (f) p[k] = f.rows
+  }
+  return p
+}
+
+function subLine(it: PreviewItem): string {
+  if (it.source === 'itsm') return it.implementerGroup ?? ''
+  return [it.severity, it.network, it.ciCount ? `CI ${it.ciCount.toLocaleString()}` : null].filter(Boolean).join(' · ')
+}
+
+async function onFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const list = [...(input.files ?? [])]
+  input.value = ''
+  if (!list.length) return
+  error.value = null
+  reading.value = true
+  let gotNew = false
+  try {
+    const read: PlanFile[] = []
+    const problems: string[] = []
+    for (const f of list) {
+      try {
+        read.push(await readPlanworkFile(f))
+      } catch (err) {
+        problems.push(err instanceof Error ? err.message : `${f.name}: อ่านไฟล์ไม่สำเร็จ`)
+      }
+    }
+    for (const k of SYSTEMS) {
+      const same = read.filter((f) => f.kind === k)
+      if (same.length > 1) problems.push(`เลือกไฟล์ ${SOURCE_LABEL[k]} มา ${same.length} ไฟล์พร้อมกัน (${same.map((f) => f.name).join(', ')}) — เลือกได้ระบบละ 1 ไฟล์`)
+      else if (same.length === 1) {
+        files.value = { ...files.value, [k]: same[0] }
+        gotNew = true
+      }
+    }
+    if (problems.length) error.value = problems.join(' · ')
+  } finally {
+    reading.value = false
+  }
+  if (gotNew) await runPreview()
+}
+
+function removeFile(k: PlanSystem) {
+  const next = { ...files.value }
+  delete next[k]
+  files.value = next
   preview.value = null
   previewWarnings.value = []
-})
-
-async function onFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  error.value = null
-  if (file.size > 3 * 1024 * 1024) { error.value = 'ไฟล์ใหญ่เกิน 3 MB — แผนงานรายวันไม่ควรใหญ่ขนาดนี้ ตรวจว่าเลือกไฟล์ถูก'; return }
-  try {
-    text.value = await readTextFile(file)
-    fileName.value = file.name
-  } catch (err) {
-    error.value = errorMessage(err, 'อ่านไฟล์ไม่สำเร็จ')
-  }
+  if (hasFiles.value) void runPreview()
 }
 
 async function runPreview() {
-  if (!text.value.trim()) { error.value = 'วางข้อความแผนงาน หรือเลือกไฟล์ .txt'; return }
+  if (!hasFiles.value) return
   busy.value = 'preview'
-  error.value = null
+  preview.value = null
+  previewWarnings.value = []
   try {
-    preview.value = await previewPlanworkImport(text.value, planDate.value || null)
+    preview.value = await previewPlanworkImport(payload())
   } catch (err) {
-    error.value = errorMessage(err, 'ดูตัวอย่างไม่สำเร็จ')
-    const w = (err as { response?: { data?: { warnings?: PlanWarning[] } } }).response?.data?.warnings
+    error.value = [error.value, errorMessage(err, 'ดูตัวอย่างไม่สำเร็จ')].filter(Boolean).join(' · ')
+    const w = (err as { response?: { data?: { warnings?: ImportWarning[] } } }).response?.data?.warnings
     previewWarnings.value = Array.isArray(w) ? w : []
   } finally {
     busy.value = null
@@ -80,9 +115,10 @@ async function save() {
   busy.value = 'save'
   error.value = null
   try {
-    const r = await importPlanwork(text.value, planDate.value || null)
+    const r = await importPlanwork(payload())
     const c = r.counts
-    flash.set(`นำเข้าแผนงานวันที่ ${formatDate(r.planDate)} แล้ว — ใหม่ ${c.created} · อัปเดต ${c.updated} · เหมือนเดิม ${c.unchanged} งาน`)
+    const from = SYSTEMS.filter((k) => r.files[k]).map((k) => `${SOURCE_LABEL[k]} ${r.files[k]!.jobs.toLocaleString()} งาน`).join(' + ')
+    flash.set(`นำเข้าแผนงานแล้ว (${from}) — ใหม่ ${c.created} · อัปเดต ${c.updated} · เหมือนเดิม ${c.unchanged} งาน`)
     await router.push('/planwork')
   } catch (err) {
     error.value = errorMessage(err, 'บันทึกไม่สำเร็จ')
@@ -92,16 +128,16 @@ async function save() {
 }
 
 function clearAll() {
-  text.value = ''
-  planDate.value = ''
-  fileName.value = null
+  files.value = {}
+  preview.value = null
+  previewWarnings.value = []
   error.value = null
 }
 </script>
 
 <template>
   <AppLayout>
-    <PageHeader title="นำเข้าแผนงาน" description="วางข้อความแผนงานรายวัน หรือเลือกไฟล์ .txt — ดูตัวอย่างก่อนบันทึก">
+    <PageHeader title="นำเข้าแผนงาน" description="ไฟล์ Excel ที่ส่งออกจาก ITSM (งาน CRQ) และ SCCD (งาน CR) — ดูตัวอย่างก่อนบันทึก">
       <template #actions>
         <RouterLink to="/planwork" class="btn btn-ghost btn-sm">กลับรายการ</RouterLink>
       </template>
@@ -109,47 +145,65 @@ function clearAll() {
 
     <section class="card mb-4 border border-base-300 bg-base-100">
       <div class="card-body gap-3 p-4">
-        <div class="flex flex-wrap items-end gap-3">
-          <label class="btn btn-sm">
-            เลือกไฟล์ .txt
-            <input type="file" accept=".txt,text/plain" class="hidden" data-testid="plan-file" @change="onFile">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="btn btn-primary btn-sm" :class="{ 'btn-disabled': reading || busy !== null }">
+            <span v-if="reading" class="loading loading-spinner loading-xs" />
+            เลือกไฟล์ .xlsx
+            <input
+              type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden"
+              data-testid="plan-files" :disabled="reading || busy !== null" @change="onFiles"
+            >
           </label>
-          <span v-if="fileName" class="text-sm opacity-70">{{ fileName }}</span>
-          <label class="ml-auto flex flex-col gap-1">
-            <span class="text-xs opacity-70">วันที่ของแผน (ไม่บังคับ)</span>
-            <input v-model="planDate" type="date" class="input input-sm input-bordered">
-          </label>
+          <button v-if="hasFiles" type="button" class="btn btn-ghost btn-sm" :disabled="busy !== null" @click="clearAll">ล้าง</button>
         </div>
-        <label class="flex flex-col gap-1">
-          <span class="text-sm font-medium">ข้อความแผนงาน</span>
-          <textarea
-            v-model="text" rows="12" spellcheck="false" data-testid="plan-text"
-            class="textarea textarea-bordered w-full font-mono text-xs leading-relaxed"
-            placeholder="CHANGE : CR202611103569&#10;SUBJECT : …&#10;SCHEDULED_START : 08-12-26 9:00&#10;SCHEDULED_FINISH : 08-12-26 20:00&#10;STATUS : Implement&#10;SERVICE_IMPACTED : Y&#10;…"
-          />
-        </label>
+
+        <ul class="grid gap-2 sm:grid-cols-2">
+          <li
+            v-for="k in SYSTEMS" :key="k" :data-testid="`plan-file-${k}`"
+            class="flex items-start gap-2 rounded-box border p-3 text-sm"
+            :class="files[k] ? 'border-primary/40 bg-primary/5' : 'border-dashed border-base-300 opacity-70'"
+          >
+            <span class="badge badge-sm" :class="files[k] ? 'badge-primary' : 'badge-ghost'">{{ SOURCE_LABEL[k] }}</span>
+            <div v-if="files[k]" class="min-w-0 flex-1">
+              <div class="break-all font-medium">{{ files[k]!.name }}</div>
+              <div class="text-xs opacity-70">
+                {{ files[k]!.rows.length.toLocaleString() }} แถว = {{ files[k]!.jobs.toLocaleString() }} งาน
+                <template v-if="k === 'sccd'"> (1 แถว = 1 CI ที่กระทบ)</template>
+              </div>
+            </div>
+            <span v-else class="flex-1 text-xs">ยังไม่ได้เลือกไฟล์ {{ SOURCE_LABEL[k] }} ({{ k === 'itsm' ? 'งาน CRQ' : 'งาน CR' }})</span>
+            <button
+              v-if="files[k]" type="button" class="btn btn-ghost btn-xs" :disabled="busy !== null"
+              :aria-label="`เอาไฟล์ ${SOURCE_LABEL[k]} ออก`" @click="removeFile(k)"
+            >
+              ✕
+            </button>
+          </li>
+        </ul>
+
         <p class="text-xs opacity-60">
-          รับทั้งแบบ CHANGE / SUBJECT / SCHEDULED_* และ ChangeID / Summary / Scheduled*Date · ส่วน "Planwork From ITSM In Progress" อัปเดตสถานะงานเดิม
-          · ส่วน "LOCATION_OF_ACTIVITY Planwork (DN_PN)" ติดป้ายสถานีสำคัญ · นำเข้าเลขเดิมซ้ำ = อัปเดตเฉพาะช่องที่ข้อความใหม่มีค่า
+          เลือกทีละไฟล์หรือพร้อมกันได้ ระบบดูหัวตารางเองว่าเป็นไฟล์ของระบบไหน · เลือกไฟล์ระบบเดิมอีกครั้ง = แทนไฟล์เดิม
+          · เลขงานที่มีอยู่แล้ว = ค่าจากไฟล์ทับทุกช่อง (การยกเว้นของ Dev ไม่หาย) · งานที่ไม่อยู่ในไฟล์รอบนี้คงไว้ตามเดิม
+          · ชื่อคนและเบอร์โทรในไฟล์ไม่ถูกส่งเข้าระบบ
         </p>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="btn btn-primary btn-sm" :disabled="busy !== null || !text.trim()" data-testid="plan-preview" @click="runPreview">
-            <span v-if="busy === 'preview'" class="loading loading-spinner loading-xs" />
-            ดูตัวอย่าง
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" :disabled="busy !== null" @click="clearAll">ล้าง</button>
+        <div v-if="hasFiles && !preview && busy === null">
+          <button type="button" class="btn btn-sm" data-testid="plan-preview" @click="runPreview">ดูตัวอย่าง</button>
         </div>
       </div>
     </section>
 
     <div v-if="error" role="alert" class="alert alert-error mb-4 text-sm"><span>{{ error }}</span></div>
 
-    <section v-if="warnings.length" class="card mb-4 border border-warning/40 bg-base-100">
+    <div v-if="busy === 'preview'" class="mb-4 flex items-center gap-2 text-sm opacity-70">
+      <span class="loading loading-spinner loading-sm" /> กำลังเทียบกับงานในระบบ…
+    </div>
+
+    <section v-if="warnings.length" class="card mb-4 border border-warning/40 bg-base-100" data-testid="plan-warnings">
       <div class="card-body gap-2 p-4">
         <h2 class="font-semibold text-warning">คำเตือน {{ warnings.length }} ข้อ</h2>
         <ul class="list-inside list-disc text-sm">
           <li v-for="(w, i) in warnings" :key="i">
-            บรรทัด {{ w.line }}<template v-if="w.refNo"> · <span class="font-mono">{{ w.refNo }}</span></template> — {{ w.message }}
+            {{ SOURCE_LABEL[w.file] }} แถว {{ w.line }}<template v-if="w.refNo"> · <span class="font-mono">{{ w.refNo }}</span></template> — {{ w.message }}
           </li>
         </ul>
       </div>
@@ -158,8 +212,7 @@ function clearAll() {
     <template v-if="preview">
       <section class="card mb-4 border border-base-300 bg-base-100">
         <div class="card-body gap-3 p-4">
-          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <span>วันที่ของแผน <b>{{ formatDate(preview.planDate) }}</b> <span class="opacity-60">({{ SOURCE_DATE_LABEL[preview.planDateSource] }})</span></span>
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" data-testid="plan-counts">
             <span>ทั้งหมด <b>{{ preview.counts.total }}</b> งาน</span>
             <span class="badge badge-success">ใหม่ {{ preview.counts.created }}</span>
             <span class="badge badge-warning">อัปเดต {{ preview.counts.updated }}</span>
@@ -182,23 +235,24 @@ function clearAll() {
               <th>เลขงาน</th>
               <th class="min-w-64">หัวข้อ</th>
               <th>เริ่ม – สิ้นสุด</th>
-              <th>สถานะ ITSM</th>
+              <th>สถานะ</th>
               <th>กระทบ</th>
-              <th class="text-right">สถานี/ลิงก์</th>
               <th>ที่เปลี่ยน</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="it in preview.items" :key="it.refNo" :data-testid="`preview-${it.refNo}`">
               <td><span class="badge badge-sm whitespace-nowrap" :class="ACTION_BADGE[it.action]">{{ ACTION_LABEL[it.action] }}</span></td>
-              <td class="whitespace-nowrap font-mono">{{ it.refNo }}</td>
+              <td class="whitespace-nowrap">
+                <span class="font-mono">{{ it.refNo }}</span>
+                <span class="block text-xs opacity-50">{{ SOURCE_LABEL[it.source] }} แถว {{ it.line }}</span>
+              </td>
               <td>
                 <div class="flex flex-wrap items-center gap-1">
-                  <span v-if="it.keySite" class="badge badge-warning badge-sm whitespace-nowrap">สถานีสำคัญ{{ it.keyRegion ? ` · ${it.keyRegion}` : '' }}</span>
                   <span v-if="it.waived" class="badge badge-neutral badge-sm">ยกเว้นอยู่</span>
                   <span class="line-clamp-2" :title="it.subject ?? ''">{{ it.subject ?? '—' }}</span>
                 </div>
-                <span v-if="it.keyNote" class="text-xs opacity-60">{{ it.keyNote }}</span>
+                <span v-if="subLine(it)" class="text-xs opacity-60">{{ subLine(it) }}</span>
               </td>
               <td class="whitespace-nowrap text-xs">
                 {{ timeRange(it.startAt, it.endAt) }}
@@ -209,8 +263,7 @@ function clearAll() {
                 <span v-if="it.prev && it.changes.includes('itsmStatus')" class="block opacity-50">เดิม {{ it.prev.itsmStatus ?? '—' }}</span>
               </td>
               <td class="whitespace-nowrap text-xs">{{ impactLabel(it.serviceImpact) }}</td>
-              <td class="text-right text-xs">{{ it.elementCount || '—' }}</td>
-              <td class="text-xs">{{ it.changes.map((c) => CHANGE_LABEL[c] ?? c).join(' · ') || (it.action === 'update' ? '' : '—') }}</td>
+              <td class="text-xs">{{ it.changes.map((c) => CHANGE_LABEL[c] ?? c).join(' · ') || '—' }}</td>
             </tr>
           </tbody>
         </table>

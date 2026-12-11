@@ -6,15 +6,16 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/lib/api'
 import { formatDate, formatDateTime } from '@/lib/format'
 import {
-  deletePlanwork, getPlanwork, impactLabel, PLAN_STATUS_BADGE, PLAN_STATUS_HINT, PLAN_STATUS_LABEL, unwaivePlanwork, waivePlanwork,
-  type PlanDetail,
+  deletePlanwork, getPlanwork, impactLabel, PLAN_STATUS_BADGE, PLAN_STATUS_HINT, PLAN_STATUS_LABEL, SOURCE_LABEL, unwaivePlanwork, waivePlanwork,
+  type PlanCi, type PlanDetail,
 } from '@/services/planwork.api'
 import { REPAIR_STATUS_BADGE, REPAIR_STATUS_HINT, REPAIR_STATUS_LABEL } from '@/services/repairs.api'
 import { useAuthStore } from '@/stores/auth'
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * งานในแผน 1 งาน — ข้อมูลจากข้อความที่นำเข้า + บันทึกงาน Before / After ที่เลขตรงกัน (ทุกบริษัท)
+ * งานในแผน 1 งาน — ข้อมูลจากไฟล์ ITSM / SCCD ที่นำเข้า (แถวเก่า: ข้อความแผนงาน) + บันทึกงาน Before / After ที่เลขตรงกัน (ทุกบริษัท)
+ * SCCD: CI ที่กระทบ แยกกลุ่มตามประเภท — CI ที่เป็นรหัสสถานี หรือ OLT ที่รู้ว่าอยู่สถานีไหน ลิงก์ไปหน้าสถานี
  * dev: ยกเว้น (ต้องมีเหตุผล) / ยกเลิกยกเว้น / ลบงานออกจากแผน
  */
 const route = useRoute()
@@ -34,6 +35,22 @@ const confirmDelete = ref(false)
 const plan = computed(() => detail.value?.plan ?? null)
 const canSites = computed(() => auth.canPage(['sites', 'sites-manage']))
 const submitted = computed(() => (detail.value?.records ?? []).filter((r) => r.status !== 'draft').length)
+const sourceLabel = computed(() => (plan.value?.source ? SOURCE_LABEL[plan.value.source] : 'ข้อความแผนงาน (แบบเดิม)'))
+const siteById = computed(() => new Map((detail.value?.sites ?? []).map((s) => [s.id, s])))
+
+/** CI แยกกลุ่มตามประเภท — กลุ่มใหญ่ก่อน */
+const ciGroups = computed(() => {
+  const m = new Map<string, PlanCi[]>()
+  for (const c of plan.value?.cis ?? []) {
+    const k = c.type ?? 'ไม่ระบุประเภท'
+    const list = m.get(k)
+    if (list) list.push(c)
+    else m.set(k, [c])
+  }
+  return [...m.entries()].map(([type, items]) => ({ type, items })).sort((a, b) => b.items.length - a.items.length || a.type.localeCompare(b.type))
+})
+const linkedCis = computed(() => Object.keys(detail.value?.ciSites ?? {}).length)
+const ciSitesOf = (ci: string) => (detail.value?.ciSites[ci] ?? []).map((id) => siteById.value.get(id)).filter((s) => !!s)
 
 async function load() {
   try {
@@ -129,13 +146,67 @@ onMounted(() => {
               <dd :class="{ 'font-semibold text-error': plan.status === 'overrun' }">{{ formatDateTime(plan.endAt) }}</dd>
             </div>
             <div>
-              <dt class="text-xs opacity-60">สถานะ ITSM</dt>
-              <dd>{{ plan.itsmStatus ?? '—' }}</dd>
+              <dt class="text-xs opacity-60">สถานะใน {{ plan.source ? SOURCE_LABEL[plan.source] : 'ITSM' }}</dt>
+              <dd data-testid="plan-src-status">{{ plan.itsmStatus ?? '—' }}</dd>
             </div>
             <div>
               <dt class="text-xs opacity-60">กระทบบริการ</dt>
               <dd>{{ impactLabel(plan.serviceImpact) }}</dd>
             </div>
+            <div>
+              <dt class="text-xs opacity-60">ระบบต้นทาง</dt>
+              <dd>{{ sourceLabel }}</dd>
+            </div>
+            <template v-if="plan.source === 'sccd'">
+              <div>
+                <dt class="text-xs opacity-60">ความรุนแรง · เครือข่าย</dt>
+                <dd>{{ [plan.severity, plan.network].filter(Boolean).join(' · ') || '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">ผู้ใช้ที่กระทบ</dt>
+                <dd>{{ plan.impactedSubscribers === null ? '—' : `${plan.impactedSubscribers.toLocaleString()} ราย` }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">ช่วงเวลาดับ</dt>
+                <dd>
+                  <template v-if="plan.outageStartAt || plan.outageEndAt">{{ formatDateTime(plan.outageStartAt) }} – {{ formatDateTime(plan.outageEndAt) }}</template>
+                  <template v-else>—</template>
+                </dd>
+              </div>
+              <div class="sm:col-span-2 lg:col-span-4">
+                <dt class="text-xs opacity-60">สถานที่ทำงาน (LOCATION_OF_ACTIVITY)</dt>
+                <dd class="break-words" data-testid="plan-location">{{ plan.location ?? '—' }}</dd>
+              </div>
+            </template>
+            <template v-if="plan.source === 'itsm'">
+              <div>
+                <dt class="text-xs opacity-60">Class</dt>
+                <dd>{{ plan.changeClass ?? '—' }}</dd>
+              </div>
+              <div class="sm:col-span-2">
+                <dt class="text-xs opacity-60">หมวด (Tier1 / Tier2 / Tier3)</dt>
+                <dd class="break-words">{{ plan.category ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">กลุ่มผู้ทำงาน</dt>
+                <dd class="break-words" data-testid="plan-impl-group">{{ plan.implementerGroup ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">กลุ่ม Change Manager</dt>
+                <dd class="break-words">{{ plan.managerGroup ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">เริ่มจริง – จบจริง</dt>
+                <dd>
+                  <template v-if="plan.actualStartAt || plan.actualEndAt">{{ formatDateTime(plan.actualStartAt) }} – {{ formatDateTime(plan.actualEndAt) }}</template>
+                  <template v-else>—</template>
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs opacity-60">ปิดงานใน ITSM</dt>
+                <dd>{{ formatDateTime(plan.completedAt) }}</dd>
+              </div>
+            </template>
             <div v-if="plan.keySite">
               <dt class="text-xs opacity-60">สถานีสำคัญ (DN_PN)</dt>
               <dd>
@@ -145,7 +216,7 @@ onMounted(() => {
               </dd>
             </div>
             <div>
-              <dt class="text-xs opacity-60">อยู่ในแผนวันที่</dt>
+              <dt class="text-xs opacity-60">{{ plan.source ? 'อยู่ในไฟล์ที่นำเข้าวันที่' : 'อยู่ในแผนวันที่' }}</dt>
               <dd>
                 {{ formatDate(plan.firstSeenOn) }}<template v-if="plan.lastSeenOn !== plan.firstSeenOn"> – {{ formatDate(plan.lastSeenOn) }}</template>
               </dd>
@@ -159,7 +230,7 @@ onMounted(() => {
               <dd class="break-words">{{ plan.subject }}</dd>
             </div>
             <div v-if="plan.reason" class="sm:col-span-2 lg:col-span-4">
-              <dt class="text-xs opacity-60">รายละเอียด</dt>
+              <dt class="text-xs opacity-60">{{ plan.source === 'sccd' ? 'เหตุผล (REASON_FOR_CHANGE)' : 'รายละเอียด' }}</dt>
               <dd class="whitespace-pre-line">{{ plan.reason }}</dd>
             </div>
           </dl>
@@ -221,6 +292,42 @@ onMounted(() => {
               </button>
             </div>
           </template>
+        </div>
+      </section>
+
+      <section v-if="plan.cis.length" class="card mb-4 border border-base-300 bg-base-100" data-testid="plan-cis">
+        <div class="card-body gap-3 p-4">
+          <h2 class="font-semibold">
+            CI ที่กระทบ <span class="text-sm font-normal opacity-60">{{ plan.cis.length.toLocaleString() }} รายการ<template v-if="linkedCis"> · ลิงก์สถานีได้ {{ linkedCis.toLocaleString() }}</template></span>
+          </h2>
+          <div class="flex flex-wrap gap-1 text-xs">
+            <span v-for="g in ciGroups" :key="g.type" class="badge badge-ghost badge-sm">{{ g.type }} {{ g.items.length.toLocaleString() }}</span>
+          </div>
+          <details
+            v-for="g in ciGroups" :key="g.type" class="rounded-box border border-base-300"
+            :open="ciGroups.length === 1 || g.items.length <= 10" :data-testid="`ci-group-${g.type}`"
+          >
+            <summary class="cursor-pointer px-3 py-2 text-sm font-medium">
+              {{ g.type }} <span class="font-normal opacity-60">{{ g.items.length.toLocaleString() }} รายการ</span>
+            </summary>
+            <div class="overflow-x-auto px-1 pb-2">
+              <table class="table table-xs">
+                <thead><tr><th>CI</th><th>คำอธิบาย</th><th>สถานีในระบบ</th></tr></thead>
+                <tbody>
+                  <tr v-for="c in g.items" :key="c.ci">
+                    <td class="whitespace-nowrap font-mono">{{ c.ci }}</td>
+                    <td class="min-w-48 break-words">{{ c.desc ?? '—' }}</td>
+                    <td class="whitespace-nowrap">
+                      <template v-for="s in ciSitesOf(c.ci)" :key="s.id">
+                        <RouterLink v-if="canSites" :to="`/sites/${s.id}/edit`" class="link link-primary mr-2 font-mono">{{ s.siteCode }}</RouterLink>
+                        <span v-else class="mr-2 font-mono">{{ s.siteCode }}</span>
+                      </template>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </details>
         </div>
       </section>
 

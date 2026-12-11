@@ -5,18 +5,18 @@ import PageHeader from '@/components/layout/PageHeader.vue'
 import { errorMessage } from '@/lib/api'
 import { formatDateTime, todayLocal } from '@/lib/format'
 import {
-  listPlanwork, PLAN_STATUS_BADGE, PLAN_STATUS_HINT, PLAN_STATUS_LABEL, PLAN_STATUSES,
+  listPlanwork, PLAN_STATUS_BADGE, PLAN_STATUS_HINT, PLAN_STATUS_LABEL, PLAN_STATUSES, SOURCE_LABEL,
   type PlanFilters, type PlanList, type PlanRow, type PlanStatus,
 } from '@/services/planwork.api'
 import { useFlashStore } from '@/stores/flash'
 
 /**
- * แผนงาน (Planwork) + Overrun — รายการงาน CR/CRQ ที่นำเข้า พร้อมสถานะเทียบกับบันทึกงาน Before / After
+ * แผนงาน (Planwork) + Overrun — รายการงาน CR (SCCD) / CRQ (ITSM) ที่นำเข้า พร้อมสถานะเทียบกับบันทึกงาน Before / After
  * ปุ่มสถานะด้านบนนับตามตัวกรองอื่น (ไม่รวมตัวกรองสถานะ) · ปุ่มนำเข้าเฉพาะ Admin ขึ้นไป (BE บอกใน can)
  */
 const PAGE_SIZE = 50
 
-const filters = reactive<PlanFilters>({ q: '', status: '', key: false, from: '', to: '', offset: 0 })
+const filters = reactive<PlanFilters>({ q: '', status: '', from: '', to: '', offset: 0 })
 const data = ref<PlanList | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -56,7 +56,16 @@ function today() {
   Object.assign(filters, { from: t, to: t, offset: 0 })
 }
 function clearFilters() {
-  Object.assign(filters, { q: '', status: '', key: false, from: '', to: '', offset: 0 })
+  Object.assign(filters, { q: '', status: '', from: '', to: '', offset: 0 })
+}
+
+/** บรรทัดเล็กใต้หัวข้อ — ระบบต้นทาง + ข้อมูลสั้น ๆ ของระบบนั้น · แถวจากข้อความเดิม = จำนวนสถานี/ลิงก์ */
+function metaLine(r: PlanRow): string {
+  if (r.source === 'itsm') return [SOURCE_LABEL.itsm, r.implementerGroup].filter(Boolean).join(' · ')
+  if (r.source === 'sccd') {
+    return [SOURCE_LABEL.sccd, r.severity, r.network, r.ciCount ? `CI ${r.ciCount.toLocaleString()} รายการ` : null].filter(Boolean).join(' · ')
+  }
+  return r.elementCount ? `${r.elementCount.toLocaleString()} สถานี/ลิงก์` : ''
 }
 
 onMounted(() => { notice.value = useFlashStore().take() })
@@ -65,12 +74,12 @@ watch(() => filters.q, () => {
   clearTimeout(qTimer)
   qTimer = setTimeout(() => { resetPage(); void load() }, 300)
 })
-watch(() => [filters.status, filters.key, filters.from, filters.to, filters.offset], () => { void load() }, { immediate: true })
+watch(() => [filters.status, filters.from, filters.to, filters.offset], () => { void load() }, { immediate: true })
 </script>
 
 <template>
   <AppLayout>
-    <PageHeader title="แผนงาน (Planwork)" description="งาน CR / CRQ จากแผนงานรายวัน — เลยเวลาสิ้นสุดแล้วยังไม่มีบันทึกงาน Before / After = Overrun">
+    <PageHeader title="แผนงาน (Planwork)" description="งาน CR (SCCD) / CRQ (ITSM) ที่นำเข้าจากไฟล์ Excel — เลยเวลาสิ้นสุดแล้วยังไม่มีบันทึกงาน Before / After = Overrun">
       <template #actions>
         <RouterLink v-if="data?.can.import" to="/planwork/import" class="btn btn-primary">นำเข้าแผนงาน</RouterLink>
       </template>
@@ -100,7 +109,7 @@ watch(() => [filters.status, filters.key, filters.from, filters.to, filters.offs
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label class="flex flex-col gap-1 lg:col-span-2">
             <span class="text-xs opacity-70">ค้นหา</span>
-            <input v-model="filters.q" type="search" placeholder="เลข CR / CRQ · หัวข้อ · รหัสสถานี" class="input input-sm input-bordered w-full">
+            <input v-model="filters.q" type="search" placeholder="เลข CR / CRQ · หัวข้อ · รหัส CI · ชื่อลูกค้า · สถานที่ทำงาน" class="input input-sm input-bordered w-full">
           </label>
           <label class="flex flex-col gap-1">
             <span class="text-xs opacity-70">วันที่ของงาน ตั้งแต่</span>
@@ -110,16 +119,12 @@ watch(() => [filters.status, filters.key, filters.from, filters.to, filters.offs
             <span class="text-xs opacity-70">ถึง</span>
             <input v-model="filters.to" type="date" class="input input-sm input-bordered w-full" @change="resetPage">
           </label>
-          <label class="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
-            <input v-model="filters.key" type="checkbox" class="checkbox checkbox-sm" @change="resetPage">
-            เฉพาะงานในสถานีสำคัญ
-          </label>
-          <div class="flex flex-wrap gap-2 self-end pb-1 lg:col-span-3">
+          <div class="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
             <button type="button" class="btn btn-sm" :class="isToday ? 'btn-active' : 'btn-ghost'" @click="today">วันนี้</button>
             <button type="button" class="btn btn-ghost btn-sm" @click="clearFilters">ล้างตัวกรอง</button>
           </div>
         </div>
-        <p class="mt-2 text-xs opacity-60">วันที่ของงาน = ช่วงเริ่มถึงสิ้นสุดตามแผน (หรือวันที่ที่งานอยู่ในแผนที่นำเข้า) คร่อมวันที่เลือก</p>
+        <p class="mt-2 text-xs opacity-60">วันที่ของงาน = ช่วงเริ่มถึงสิ้นสุดตามแผนคร่อมวันที่เลือก (งานที่ไม่มีเวลา ใช้วันที่นำเข้า)</p>
       </div>
     </div>
 
@@ -144,7 +149,7 @@ watch(() => [filters.status, filters.key, filters.from, filters.to, filters.offs
               <th>สถานะ</th>
               <th class="min-w-64">หัวข้อ</th>
               <th>เริ่ม / สิ้นสุด</th>
-              <th>สถานะ ITSM</th>
+              <th>สถานะต้นทาง</th>
               <th class="text-right">Before / After</th>
             </tr>
           </thead>
@@ -157,13 +162,8 @@ watch(() => [filters.status, filters.key, filters.from, filters.to, filters.offs
                 <span class="badge badge-sm whitespace-nowrap" :class="PLAN_STATUS_BADGE[r.status]" :title="PLAN_STATUS_HINT[r.status]">{{ PLAN_STATUS_LABEL[r.status] }}</span>
               </td>
               <td>
-                <div class="flex flex-wrap items-center gap-1">
-                  <span v-if="r.keySite" class="badge badge-warning badge-sm whitespace-nowrap" title="อยู่ในส่วน LOCATION_OF_ACTIVITY Planwork (DN_PN)">
-                    สถานีสำคัญ{{ r.keyRegion ? ` · ${r.keyRegion}` : '' }}
-                  </span>
-                  <span class="line-clamp-2" :title="r.subject ?? ''">{{ r.subject ?? '—' }}</span>
-                </div>
-                <span v-if="r.elementCount" class="text-xs opacity-50">{{ r.elementCount.toLocaleString() }} สถานี/ลิงก์</span>
+                <span class="line-clamp-2" :title="r.subject ?? ''">{{ r.subject ?? '—' }}</span>
+                <span v-if="metaLine(r)" class="text-xs opacity-50" :title="r.category ?? ''">{{ metaLine(r) }}</span>
               </td>
               <td class="whitespace-nowrap text-xs">
                 <div>{{ formatDateTime(r.startAt) }}</div>
