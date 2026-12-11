@@ -539,7 +539,10 @@ onBeforeUnmount(() => {
           >{{ r.code }}</button>
         </div>
 
-        <RouterLink :to="`/rings/${selectedRingRow[0]}`" class="btn btn-primary btn-sm">ดูรายละเอียดวง</RouterLink>
+        <div class="flex gap-2">
+          <RouterLink :to="`/rings/${selectedRingRow[0]}`" class="btn btn-primary btn-sm flex-1">ดูรายละเอียดวง</RouterLink>
+          <RouterLink :to="{ path: '/rings/graph', query: { ring: selectedRingRow[0] } }" class="btn btn-sm flex-1">ดูในผัง</RouterLink>
+        </div>
 
         <p class="text-xs opacity-60">บนแผนที่ {{ ringStations.length }} สถานี · สถานีที่ไม่มีพิกัดดูได้ในหน้ารายละเอียด</p>
         <ul class="flex flex-wrap gap-1">

@@ -1,5 +1,6 @@
 import { api } from '../lib/api'
 import type { NodeLevel } from '../lib/rings'
+import type { TopologyGraphData } from '../lib/topo-graph'
 
 /**
  * วงสื่อสัญญาณ (ring / chain / กลุ่มรากไม้)
@@ -228,6 +229,15 @@ export type RingMapData = {
 
 export async function getRingMap(): Promise<RingMapData> {
   const res = await api.get<RingMapData>('/rings/map')
+  return res.data
+}
+
+/**
+ * โครงข่าย Topology ทั้งภาคเป็นกราฟ (ไม่ใช้พิกัด) สำหรับหน้า /rings/graph
+ * ราว 5,500 จุด 6,400 เส้น · 340 KB หลังบีบอัด — โหลดครั้งเดียวต่อการเปิดหน้า
+ */
+export async function getTopologyGraph(): Promise<TopologyGraphData> {
+  const res = await api.get<TopologyGraphData>('/rings/graph')
   return res.data
 }
 

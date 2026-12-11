@@ -100,6 +100,7 @@ const topoCount = computed(() => {
         <button v-if="canEdit" type="button" class="btn btn-ghost btn-sm" @click="showAdd = true">
           เพิ่ม CPE / โหนด
         </button>
+        <RouterLink to="/rings/graph" class="btn btn-primary btn-sm">ผังโครงข่าย</RouterLink>
         <RouterLink to="/rings/map" class="btn btn-primary btn-sm">แผนที่รวม</RouterLink>
       </template>
     </PageHeader>

@@ -71,6 +71,8 @@ const router = createRouter({
     // วงสื่อสัญญาณ — อ่านอย่างเดียว เปิดให้ทุก role เหมือน /sites (BE ไม่มี endpoint เขียนเลย)
     { path: '/rings', name: 'rings', component: () => import('../views/rings/RingsView.vue'), meta: { requiresAuth: true, page: 'rings' } },
     { path: '/rings/map', name: 'rings-map', component: () => import('../views/rings/RingsMapView.vue'), meta: { requiresAuth: true, page: 'rings' } },
+    // ผังโครงข่ายแบบ node — ต้องอยู่ก่อน /rings/:id
+    { path: '/rings/graph', name: 'rings-graph', component: () => import('../views/rings/RingsGraphView.vue'), meta: { requiresAuth: true, page: 'rings' } },
     { path: '/rings/:id', name: 'ring-detail', component: () => import('../views/rings/RingDetailView.vue'), meta: { requiresAuth: true, page: 'rings' } },
 
     // งาน online — อ่านอย่างเดียวทั้งคู่ จึงเปิดให้ทุก role เหมือน /sites

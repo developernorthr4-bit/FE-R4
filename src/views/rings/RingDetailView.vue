@@ -334,6 +334,9 @@ const gmapsUrl = computed(() => {
     >
       <template #actions>
         <RouterLink to="/rings" class="btn btn-ghost btn-sm">← รายการวง</RouterLink>
+        <RouterLink v-if="ring" :to="{ path: '/rings/graph', query: { ring: ring.id } }" class="btn btn-ghost btn-sm">
+          ดูในผังโครงข่าย
+        </RouterLink>
         <button v-if="canEdit && ring" type="button" class="btn btn-ghost btn-sm" @click="showRename = true">
           เปลี่ยนชื่อวง
         </button>
