@@ -79,12 +79,18 @@ async function loadTickets() {
 }
 watch([() => siteIds.value.join(','), months, showTickets], loadTickets, { immediate: true })
 
+/**
+ * ยอดรวมบนหัวการ์ดนับเฉพาะสถานีที่เป็นสมาชิกวง — สถานีโหนดต้นทาง/ปลายทางเป็นสถานีหลัก (DN/PN)
+ * ที่มี Ticket ของงานอื่นปนมาก (ข้อมูลจริง CMI-T0001: สองกล่องปลายรวม 751 จาก 961 ใบ)
+ * รวมเข้าไปแล้วตัวเลขที่เอาไปนำเสนอจะดูเหมือนวงนี้มีปัญหาเกินจริง · กล่องโหนดยังมีป้ายของตัวเอง
+ */
+const memberSiteIds = computed(() => [...new Set(props.members.map((m) => m.siteId))])
 const ticketTotal = computed(() => {
   const map = tickets.value
   if (!map) return null
   let n = 0
   let slaOver = 0
-  for (const id of siteIds.value) {
+  for (const id of memberSiteIds.value) {
     n += map.get(id)?.n ?? 0
     slaOver += map.get(id)?.slaOver ?? 0
   }
@@ -170,8 +176,12 @@ const batteryText = (list: RingStation['batteries']) =>
           <p class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs opacity-80">
             <span>ข้อมูล ณ {{ today }}</span>
             <template v-if="showTickets">
-              <span v-if="ticketTotal" class="font-medium">
-                Ticket ย้อนหลัง {{ months }} เดือน รวม {{ ticketTotal.n.toLocaleString() }} ใบ
+              <span
+                v-if="ticketTotal" class="font-medium"
+                title="นับเฉพาะสถานีที่อยู่ในวง — สถานีโหนดต้นทาง/ปลายทางมีป้ายบนกล่องของตัวเองแต่ไม่รวมในยอดนี้"
+              >
+                Ticket ย้อนหลัง {{ months }} เดือน · สถานีในวง {{ memberSiteIds.length }} แห่ง
+                รวม {{ ticketTotal.n.toLocaleString() }} ใบ
                 <template v-if="ticketTotal.slaOver"> · เกิน SLA {{ ticketTotal.slaOver.toLocaleString() }}</template>
               </span>
               <span v-else-if="ticketError" class="text-error">{{ ticketError }}</span>

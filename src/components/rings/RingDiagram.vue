@@ -190,7 +190,8 @@ watch(() => [props.model, props.tickets, props.stations, props.selectedSiteId, c
           <div
             v-for="b in branchesOf(p.key)" :key="b.key"
             :class="b.depth > 1 ? 'border-l-2 border-info/40 pl-1.5' : ''"
-            :style="{ marginLeft: `${(b.depth - 1) * 10}px` }"
+            :style="{ marginLeft: `${Math.min(b.depth - 1, 3) * 6}px` }"
+            :title="b.depth > 1 ? `ลึกจากเส้นหลัก ${b.depth} ชั้น` : undefined"
           >
             <RingDiagramBox
               :box="b"

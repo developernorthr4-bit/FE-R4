@@ -103,7 +103,7 @@ const frame = computed(() => {
     @click="emit('select')"
   >
     <div class="flex items-center justify-between gap-2">
-      <span class="text-[11px] opacity-60">{{ box.label }}</span>
+      <span class="whitespace-nowrap text-[11px] opacity-60">{{ box.label }}</span>
       <span
         class="badge badge-xs shrink-0 font-semibold"
         :class="levelColor ? 'border-0 text-white' : 'badge-ghost'"
