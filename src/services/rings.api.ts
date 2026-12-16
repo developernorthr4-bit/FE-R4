@@ -117,6 +117,8 @@ export type RingUplink = {
   siteId: string | null
   lat: number | null
   lng: number | null
+  /** BE ตัวเก่าไม่ส่งมา — แผนภาพถอยไปจับด้วย toSiteId */
+  toCpeId?: string
   toSiteId: string
   toSiteCode: string
   toHopNo: number | null
@@ -139,6 +141,16 @@ export type RingTopNode = {
 export type RingLink = {
   aCpeId: string
   bCpeId: string
+}
+
+/**
+ * ข้อมูลประกอบกล่องสถานีในแผนภาพวง คีย์ด้วย siteId (สมาชิก + สถานีของโหนดต้นทาง/ปลายทาง)
+ * batteries = แบตที่ใช้งานอยู่ (active) แยกตามขนาด · level null = ไม่มีโหนดชั้นบน (NODEB)
+ */
+export type RingStation = {
+  oltCodes: string[]
+  batteries: { ah: number | null; qty: number }[]
+  level: 'rn' | 'pn' | 'dn' | null
 }
 
 export type RingChild = {
@@ -199,6 +211,7 @@ export async function getRing(id: string): Promise<{
   links?: RingLink[]
   uplinks?: RingUplink[]
   ringNodes?: RingTopNode[]
+  stations?: Record<string, RingStation>
 }> {
   const res = await api.get<{
     ring: RingDetail
@@ -207,6 +220,7 @@ export async function getRing(id: string): Promise<{
     links?: RingLink[]
     uplinks?: RingUplink[]
     ringNodes?: RingTopNode[]
+    stations?: Record<string, RingStation>
   }>(`/rings/${id}`)
   return res.data
 }

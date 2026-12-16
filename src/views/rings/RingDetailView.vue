@@ -13,8 +13,10 @@ import {
 import { glyphPoints, shapeMarker } from '@/lib/shape-marker'
 import { SITE_GRADE_BADGE } from '@/lib/sites'
 import {
-  getRing, type RingChild, type RingDetail, type RingLink, type RingMember, type RingTopNode, type RingUplink,
+  getRing, type RingChild, type RingDetail, type RingLink, type RingMember, type RingStation, type RingTopNode,
+  type RingUplink,
 } from '@/services/rings.api'
+import RingDiagramCard from '@/components/rings/RingDiagramCard.vue'
 import RingRenameDialog from '@/components/rings/RingRenameDialog.vue'
 import TopologyHistoryCard from '@/components/rings/TopologyHistoryCard.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -54,6 +56,7 @@ const children = ref<RingChild[]>([])
 const links = ref<RingLink[]>([])
 const uplinks = ref<RingUplink[]>([])
 const ringNodes = ref<RingTopNode[]>([])
+const stations = ref<Record<string, RingStation>>({})
 const loading = ref(true)
 const error = ref<string | null>(null)
 
@@ -68,6 +71,7 @@ async function load() {
     links.value = res.links ?? []
     uplinks.value = res.uplinks ?? []
     ringNodes.value = res.ringNodes ?? []
+    stations.value = res.stations ?? {}
   } catch (err) {
     error.value = errorMessage(err, 'โหลดข้อมูลวงไม่สำเร็จ')
   } finally {
@@ -301,7 +305,8 @@ async function toggleFullscreen() {
 }
 
 function onFullscreenChange() {
-  isFullscreen.value = document.fullscreenElement !== null
+  // การ์ดแผนภาพวงก็เต็มจอได้ — นับเฉพาะเมื่อกล่องแผนที่เป็นตัวที่เต็มจอ
+  isFullscreen.value = document.fullscreenElement !== null && document.fullscreenElement === wrap.value
   // ต้องบอก Leaflet ว่ากล่องเปลี่ยนขนาด แล้วจัดกรอบใหม่ ไม่งั้นวงเล็กอยู่กลางจอใหญ่
   setTimeout(() => {
     map.value?.invalidateSize()
@@ -359,7 +364,76 @@ const gmapsUrl = computed(() => {
         วงนี้ปิดใช้งานแล้วและเก็บไว้เป็นประวัติ เพราะไม่ตรงกับ Topology SVG ที่นำเข้า
       </div>
 
-      <!-- ══ บน: แผนที่เต็มความกว้าง ══ -->
+      <!-- ══ บน: แผนภาพวง — ตารางสมาชิกเดิมอยู่ในปุ่มสลับ "ตาราง" ══ -->
+      <RingDiagramCard
+        class="lg:col-span-5"
+        :ring="ring" :members="members" :links="links" :uplinks="uplinks" :stations="stations"
+      >
+        <template #table>
+          <div class="overflow-x-auto rounded-lg border border-base-300">
+            <table class="table table-sm">
+              <thead>
+                <tr>
+                  <th v-if="!isTree" class="text-right">hop</th>
+                  <th>สถานี</th>
+                  <th>เกรด</th>
+                  <th v-if="!isTree">บทบาท</th>
+                  <th>อุปกรณ์ CPE</th>
+                  <th>uplink</th>
+                  <th>พิกัด</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="m in members" :key="m.memberId" class="hover">
+                  <td v-if="!isTree" class="text-right font-mono opacity-70">{{ m.hopNo ?? '–' }}</td>
+                  <td>
+                    <RouterLink :to="`/sites/${m.siteId}/edit`" class="link link-hover font-mono">
+                      {{ m.siteCode }}
+                    </RouterLink>
+                    <p class="text-xs opacity-60">{{ m.provinceName ?? '—' }}</p>
+                  </td>
+                  <td>
+                    <span v-if="m.siteGrade" class="badge badge-sm" :class="SITE_GRADE_BADGE[m.siteGrade] ?? 'badge-neutral'">
+                      {{ m.siteGrade }}
+                    </span>
+                    <span v-else class="opacity-40">—</span>
+                  </td>
+                  <td v-if="!isTree">
+                    <span v-if="m.role" class="badge badge-sm" :class="ROLE_BADGE[m.role]">
+                      {{ ROLE_LABEL[m.role] ?? m.role }}
+                    </span>
+                    <span v-else class="opacity-40">—</span>
+                    <p v-if="m.roleSource === 'manual'" class="text-xs opacity-50">แก้ด้วยมือ</p>
+                  </td>
+                  <td class="text-xs">
+                    <p class="font-mono">{{ m.cpeName }}</p>
+                    <p class="opacity-60">{{ m.neType ?? '—' }}<template v-if="m.mgmtIp"> · {{ m.mgmtIp }}</template></p>
+                  </td>
+                  <td class="max-w-48 truncate font-mono text-xs" :title="[m.uplinkA, m.uplinkB].filter(Boolean).join(' / ')">
+                    <template v-if="m.uplinkA || m.uplinkB">
+                      <p v-if="m.uplinkA">{{ m.uplinkA }}</p>
+                      <p v-if="m.uplinkB">{{ m.uplinkB }}</p>
+                    </template>
+                    <span v-else class="font-sans opacity-40">—</span>
+                  </td>
+                  <td class="font-mono text-xs opacity-70">
+                    <span v-if="m.lat !== null && m.lng !== null">{{ m.lat.toFixed(5) }}, {{ m.lng.toFixed(5) }}</span>
+                    <span v-else class="font-sans text-warning">ไม่มีพิกัด</span>
+                  </td>
+                </tr>
+
+                <tr v-if="!members.length">
+                  <td colspan="7" class="py-6 text-center text-sm opacity-70">
+                    วงนี้ไม่มีสมาชิกที่ยังใช้งานอยู่<template v-if="!ring.isActive"> (เก็บเป็นประวัติในฐานข้อมูล)</template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </RingDiagramCard>
+
+      <!-- ══ แผนที่เต็มความกว้าง ══ -->
       <div class="card border border-base-300 bg-base-100 lg:col-span-5">
         <div class="card-body gap-2 p-4">
           <!-- :class อยู่ที่กล่องหุ้มเท่านั้น ห้ามผูกกับ div ที่ Leaflet ใช้เป็น container -->
@@ -427,8 +501,8 @@ const gmapsUrl = computed(() => {
         </div>
       </div>
 
-      <!-- ══ ซ้าย: ต้นทาง + โหนด + วงแม่/วงลูก ══ -->
-      <div class="grid content-start gap-4 lg:col-span-2">
+      <!-- ══ ล่าง: ต้นทาง + โหนด + วงแม่/วงลูก (ตารางสมาชิกย้ายไปอยู่ในการ์ดแผนภาพแล้ว) ══ -->
+      <div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3 lg:col-span-5">
         <div class="card border border-base-300 bg-base-100">
           <div class="card-body gap-2 p-4 text-sm">
             <h2 class="text-sm font-semibold">{{ isTree ? 'กลุ่มรากไม้' : 'ต้นทางของวงนี้' }}</h2>
@@ -552,82 +626,18 @@ const gmapsUrl = computed(() => {
           </div>
         </div>
 
-        <p v-if="isTree" class="px-1 text-xs opacity-60">
+        <p v-if="isTree" class="px-1 text-xs opacity-60 md:col-span-full">
           จุดที่สายขาดจะกระทบสถานีใดขึ้นกับเส้นทางที่ใช้งานขณะนั้น ข้อมูลนี้จึงไม่สรุปผลกระทบให้
         </p>
-        <p v-else-if="isChildRing(ring.topoType)" class="px-1 text-xs opacity-60">
+        <p v-else-if="isChildRing(ring.topoType)" class="px-1 text-xs opacity-60 md:col-span-full">
           วงลูกนับ hop 0 เป็น "จุดเกาะ" ซึ่งเป็นอุปกรณ์ที่อยู่บนวงแม่ ไม่ใช่สมาชิกของวงลูกจริง ๆ
         </p>
-        <p v-else-if="isClosedRing(ring.topoType)" class="px-1 text-xs opacity-60">
+        <p v-else-if="isClosedRing(ring.topoType)" class="px-1 text-xs opacity-60 md:col-span-full">
           วงปิด — ออกได้สองทาง สายขาดกลางวงลูกค้าอาจยังไม่ล่มเพราะวิ่งอ้อมอีกทางได้
         </p>
-        <p v-else class="px-1 text-xs opacity-60">
+        <p v-else class="px-1 text-xs opacity-60 md:col-span-full">
           วงเปิด — ทางออกทางเดียว สายขาดที่ไหน สถานีถัดจากจุดนั้นไปดับทั้งหมด
         </p>
-      </div>
-
-      <!-- ══ ขวา: ตารางสมาชิก ══ -->
-      <div class="grid content-start gap-4 lg:col-span-3">
-        <div class="overflow-x-auto rounded-lg border border-base-300">
-          <table class="table table-sm">
-            <thead>
-              <tr>
-                <th v-if="!isTree" class="text-right">hop</th>
-                <th>สถานี</th>
-                <th>เกรด</th>
-                <th v-if="!isTree">บทบาท</th>
-                <th>อุปกรณ์ CPE</th>
-                <th>uplink</th>
-                <th>พิกัด</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in members" :key="m.memberId" class="hover">
-                <td v-if="!isTree" class="text-right font-mono opacity-70">{{ m.hopNo ?? '–' }}</td>
-                <td>
-                  <RouterLink :to="`/sites/${m.siteId}/edit`" class="link link-hover font-mono">
-                    {{ m.siteCode }}
-                  </RouterLink>
-                  <p class="text-xs opacity-60">{{ m.provinceName ?? '—' }}</p>
-                </td>
-                <td>
-                  <span v-if="m.siteGrade" class="badge badge-sm" :class="SITE_GRADE_BADGE[m.siteGrade] ?? 'badge-neutral'">
-                    {{ m.siteGrade }}
-                  </span>
-                  <span v-else class="opacity-40">—</span>
-                </td>
-                <td v-if="!isTree">
-                  <span v-if="m.role" class="badge badge-sm" :class="ROLE_BADGE[m.role]">
-                    {{ ROLE_LABEL[m.role] ?? m.role }}
-                  </span>
-                  <span v-else class="opacity-40">—</span>
-                  <p v-if="m.roleSource === 'manual'" class="text-xs opacity-50">แก้ด้วยมือ</p>
-                </td>
-                <td class="text-xs">
-                  <p class="font-mono">{{ m.cpeName }}</p>
-                  <p class="opacity-60">{{ m.neType ?? '—' }}<template v-if="m.mgmtIp"> · {{ m.mgmtIp }}</template></p>
-                </td>
-                <td class="max-w-48 truncate font-mono text-xs" :title="[m.uplinkA, m.uplinkB].filter(Boolean).join(' / ')">
-                  <template v-if="m.uplinkA || m.uplinkB">
-                    <p v-if="m.uplinkA">{{ m.uplinkA }}</p>
-                    <p v-if="m.uplinkB">{{ m.uplinkB }}</p>
-                  </template>
-                  <span v-else class="font-sans opacity-40">—</span>
-                </td>
-                <td class="font-mono text-xs opacity-70">
-                  <span v-if="m.lat !== null && m.lng !== null">{{ m.lat.toFixed(5) }}, {{ m.lng.toFixed(5) }}</span>
-                  <span v-else class="font-sans text-warning">ไม่มีพิกัด</span>
-                </td>
-              </tr>
-
-              <tr v-if="!members.length">
-                <td colspan="7" class="py-6 text-center text-sm opacity-70">
-                  วงนี้ไม่มีสมาชิกที่ยังใช้งานอยู่<template v-if="!ring.isActive"> (เก็บเป็นประวัติในฐานข้อมูล)</template>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
 
       <TopologyHistoryCard :ring-id="ring.id" :reload-key="historyKey" class="lg:col-span-5" />

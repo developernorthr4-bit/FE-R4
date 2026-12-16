@@ -209,6 +209,20 @@ export async function getSiteTickets(siteId: string, months: number): Promise<Si
   return res.data
 }
 
+/** จำนวน Ticket ของสถานีหนึ่งในช่วงที่ขอ — สถานีที่ไม่มี Ticket ไม่อยู่ในผล */
+export type SiteTicketCount = { siteId: string; n: number; slaOver: number; downMin: number }
+
+/** จำนวน Ticket หลายสถานีในคำขอเดียว (แผนภาพวง) — ช่วงเวลาและขอบเขตเดียวกับ getSiteTickets */
+export async function getSitesTicketCounts(
+  siteIds: string[],
+  months: number,
+): Promise<{ months: number; sites: SiteTicketCount[] }> {
+  const res = await api.get<{ months: number; sites: SiteTicketCount[] }>('/tickets/by-sites', {
+    params: { ids: siteIds.join(','), months },
+  })
+  return res.data
+}
+
 /** โหนดที่ Ticket เกิด — แสดงรหัสของชั้นที่จับได้ */
 export function linkCode(r: Pick<TicketRow, 'linkLevel' | 'siteCode' | 'oltCode' | 'nodeCode'>): string | null {
   if (r.linkLevel === 'l1' || r.linkLevel === 'l2') return r.nodeCode

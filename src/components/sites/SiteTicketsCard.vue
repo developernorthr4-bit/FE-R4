@@ -13,10 +13,16 @@ import {
  *
  * ผู้เรียกเป็นคนตัดสินว่าแสดงไหม (สิทธิ์หน้า tickets — optIn เปิดให้รายคน)
  */
-const props = defineProps<{ siteId: string; siteCode?: string }>()
+const props = defineProps<{
+  siteId: string
+  siteCode?: string
+  /** ส่งมา = ผู้เรียกคุมช่วงเวลาเอง (แผนภาพวง) และซ่อนตัวเลือกช่วงในการ์ด */
+  months?: number
+}>()
 
 const MONTH_OPTIONS = [3, 6, 12] as const
-const months = ref<number>(6)
+const months = ref<number>(props.months ?? 6)
+watch(() => props.months, (v) => { if (v) months.value = v })
 const data = ref<SiteTickets | null>(null)
 const lookups = ref<TicketLookups | null>(null)
 const loading = ref(true)
@@ -71,9 +77,10 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
           Ticket แจ้งเสีย
         </h2>
         <div class="flex items-center gap-2">
-          <select v-model.number="months" class="select select-bordered select-xs" aria-label="ย้อนหลัง">
+          <select v-if="props.months === undefined" v-model.number="months" class="select select-bordered select-xs" aria-label="ย้อนหลัง">
             <option v-for="m in MONTH_OPTIONS" :key="m" :value="m">ย้อนหลัง {{ m }} เดือน</option>
           </select>
+          <span v-else class="text-xs opacity-70">ย้อนหลัง {{ months }} เดือน</span>
           <RouterLink :to="listLink" class="btn btn-ghost btn-xs">ดูทั้งหมด →</RouterLink>
         </div>
       </div>
