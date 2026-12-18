@@ -1,5 +1,6 @@
 import { api } from '../lib/api'
 import type { SiteAssets } from '../lib/assets'
+import type { KmzKind, KmzRow } from '../lib/kmz'
 import type { SiteFilters, SitePayload, SiteRow, SiteStatus } from '../lib/sites'
 
 /**
@@ -280,6 +281,83 @@ export async function finishGradeImport(
   sum: { totalRows: number; updated: number; created: number; unchanged: number; skipped: number; ok: boolean },
 ): Promise<void> {
   await api.post(`/sites/grades/${batchId}/finish`, sum, { timeout: GRADE_TIMEOUT })
+  invalidateSiteCaches()
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// อัปเดตสถานีจากไฟล์ KMZ ของค่าย (admin+) — ชนิดข้อมูลตรงกับ BE src/import/site-kmz.ts
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type KmzField = 'coords' | 'name' | 'operator' | 'status'
+export type KmzMode = 'skip' | 'fill' | 'overwrite'
+
+export type KmzChange = {
+  code: string
+  kind: KmzKind
+  field: KmzField
+  /** fill = ของเดิมว่าง · diff = ของเดิมมีค่าแต่ไม่ตรงกับไฟล์ */
+  type: 'fill' | 'diff'
+  from: string | null
+  to: string
+  meters?: number
+}
+
+export type KmzCreate = {
+  code: string
+  kind: KmzKind
+  name: string | null
+  lat: number | null
+  lng: number | null
+  operator: string | null
+  status: 'active' | 'planned'
+  provinceId: number | null
+  province: string | null
+  provinceSource: 'prefix' | 'nearest' | null
+  conflict: string | null
+}
+
+export type KmzPlan = {
+  total: number
+  matched: number
+  changes: KmzChange[]
+  creates: KmzCreate[]
+  notCreated: { code: string; kind: KmzKind }[]
+  deleted: { code: string; kind: KmzKind }[]
+  skipped: { ref: string; reason: string }[]
+}
+
+export type KmzOptions = { coords: KmzMode; name: KmzMode; operator: KmzMode; status: boolean; create: boolean }
+
+export type KmzApplyResult = {
+  sites: number
+  coords: number
+  name: number
+  operator: number
+  status: number
+  created: number
+  notCreated: number
+}
+
+/** แบบเดียวกับนำเข้าเกรด — Render ตื่นช้า เผื่อไว้ 2 นาทีต่อก้อน */
+const KMZ_TIMEOUT = 120_000
+
+export async function previewKmzRows(rows: KmzRow[]): Promise<KmzPlan> {
+  const res = await api.post<KmzPlan>('/sites/kmz/preview', { rows }, { timeout: KMZ_TIMEOUT })
+  return res.data
+}
+export async function startKmzImport(fileName: string): Promise<{ batchId: string; chunk: number }> {
+  const res = await api.post<{ batchId: string; chunk: number }>('/sites/kmz/start', { fileName }, { timeout: KMZ_TIMEOUT })
+  return res.data
+}
+export async function sendKmzRows(batchId: string, rows: KmzRow[], options: KmzOptions): Promise<KmzApplyResult> {
+  const res = await api.post<KmzApplyResult>(`/sites/kmz/${batchId}/rows`, { rows, options }, { timeout: KMZ_TIMEOUT })
+  return res.data
+}
+export async function finishKmzImport(
+  batchId: string,
+  sum: KmzApplyResult & { totalRows: number; skipped: number; ok: boolean },
+): Promise<void> {
+  await api.post(`/sites/kmz/${batchId}/finish`, sum, { timeout: KMZ_TIMEOUT })
   invalidateSiteCaches()
 }
 

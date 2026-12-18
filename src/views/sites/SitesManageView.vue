@@ -61,6 +61,7 @@ const pages = computed(() => Math.max(Math.ceil(total.value / PAGE_SIZE), 1))
 /** สร้างสถานีใหม่ได้ถ้าเขียนได้อย่างน้อยหนึ่งจังหวัด — จังหวัดไหนไปว่ากันในฟอร์ม */
 const canCreate = computed(() => auth.can('editor'))
 const canImportGrade = computed(() => auth.can('admin'))
+const canImportKmz = computed(() => auth.can('admin') && auth.canPage('site-kmz'))
 
 /**
  * แยก "บทบาทเขียนไม่ได้" ออกจาก "จังหวัดนี้ไม่ใช่ของคุณ" — สองอย่างนี้ต้องไปทำ
@@ -185,6 +186,7 @@ const attachedSummary = computed(() => {
       <template #actions>
         <RouterLink to="/sites" class="btn btn-ghost btn-sm">ดูบนแผนที่</RouterLink>
         <RouterLink v-if="canImportGrade" to="/sites/grades" class="btn btn-ghost btn-sm">นำเข้าเกรด</RouterLink>
+        <RouterLink v-if="canImportKmz" to="/sites/kmz" class="btn btn-ghost btn-sm">อัปเดตจาก KMZ</RouterLink>
         <RouterLink v-if="canCreate" to="/sites/new" class="btn btn-primary">เพิ่มสถานี</RouterLink>
       </template>
     </PageHeader>

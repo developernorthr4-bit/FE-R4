@@ -60,6 +60,8 @@ const router = createRouter({
     { path: '/sites/manage', name: 'sites-manage', component: () => import('../views/sites/SitesManageView.vue'), meta: { requiresAuth: true, page: 'sites-manage' } },
     // นำเข้าเกรดสถานี — แก้ข้อมูลทั้งตาราง จึงจำกัดที่ admin
     { path: '/sites/grades', name: 'site-grades', component: () => import('../views/sites/SiteGradeImportView.vue'), meta: { requiresAuth: true, page: 'site-grades', minRole: 'admin' } },
+    // อัปเดตสถานีจากไฟล์ KMZ ของค่าย — เขียนทับทั้งภาค จึงจำกัดที่ admin เหมือนนำเข้าเกรด
+    { path: '/sites/kmz', name: 'site-kmz', component: () => import('../views/sites/SiteKmzImportView.vue'), meta: { requiresAuth: true, page: 'site-kmz', minRole: 'admin' } },
     // ชั่วโมงสำรองไฟตามเกรด (สูตรที่ BE src/backup/calc.ts) — อ่านอย่างเดียว ทุก role
     { path: '/sites/backup', name: 'site-backup', component: () => import('../views/sites/BackupReportView.vue'), meta: { requiresAuth: true, page: 'site-backup' } },
     { path: '/sites/new', name: 'site-new', component: () => import('../views/sites/SiteFormView.vue'), meta: { requiresAuth: true, page: 'sites-manage', minRole: 'editor' } },
