@@ -304,10 +304,10 @@ const avgDownHint = computed(() => {
       description="Ticket จาก NOC (Online + Mobile) ผูกกับสถานี / OLT / L1 / L2"
     >
       <template #actions>
-        <button v-if="auth.can('dev')" type="button" class="btn btn-ghost btn-sm" :disabled="relinking" title="จับคู่ใบที่ยังไม่ได้ใหม่ — ใช้หลังเพิ่ม L1/L2/สถานีเข้าทะเบียน" @click="relink">
+        <button v-if="auth.canDo('tickets.import')" type="button" class="btn btn-ghost btn-sm" :disabled="relinking" title="จับคู่ใบที่ยังไม่ได้ใหม่ — ใช้หลังเพิ่ม L1/L2/สถานีเข้าทะเบียน" @click="relink">
           <span v-if="relinking" class="loading loading-spinner loading-xs" />จับคู่ใหม่
         </button>
-        <RouterLink v-if="auth.can('dev')" to="/tickets/import" class="btn btn-primary btn-sm">นำเข้าไฟล์</RouterLink>
+        <RouterLink v-if="auth.canDo('tickets.import')" to="/tickets/import" class="btn btn-primary btn-sm">นำเข้าไฟล์</RouterLink>
       </template>
     </PageHeader>
 
@@ -327,7 +327,7 @@ const avgDownHint = computed(() => {
       <template v-if="lookups.archive.pending">
         · <span class="text-warning">ค้าง archive {{ lookups.archive.pending.toLocaleString() }} ใบ</span>
       </template>
-      <RouterLink v-if="auth.can('admin')" to="/tickets/archive" class="link link-hover ml-1">จัดการ</RouterLink>
+      <RouterLink v-if="auth.canDo('tickets.archive')" to="/tickets/archive" class="link link-hover ml-1">จัดการ</RouterLink>
     </p>
 
     <div v-if="page" class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3">

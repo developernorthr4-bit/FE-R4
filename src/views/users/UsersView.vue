@@ -6,7 +6,7 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import UserCreateDialog from '@/components/users/UserCreateDialog.vue'
 import UserEditDialog from '@/components/users/UserEditDialog.vue'
 import { errorMessage } from '@/lib/api'
-import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL, atLeast, type Role, type UserStatus } from '@/lib/roles'
+import { ROLE_LABEL, STATUS_BADGE, STATUS_LABEL, type Role, type UserStatus } from '@/lib/roles'
 import { loadProvinces, type Province } from '@/services/provinces.api'
 import {
   activateUser, createResetLink, listUsers, rejectUser, suspendUser, type AdminUser,
@@ -38,7 +38,8 @@ const resetLink = ref<{ username: string; url: string } | null>(null)
  * dev สร้างบัญชีเอง + ลบบัญชีได้ทุกสถานะ (ผู้ใช้ขอ 2026-12-03 — ไว้ทำบัญชีทดสอบ)
  * ซ่อนปุ่มอย่างเดียว BE (POST /users · DELETE /users/:id) เป็นคนบังคับจริง
  */
-const isDev = computed(() => atLeast(auth.user?.role, 'dev'))
+const canCreate = computed(() => auth.canDo('users.create'))
+const canDelete = computed(() => auth.canDo('users.delete'))
 const creating = ref(false)
 const deleting = ref<AdminUser | null>(null)
 const deleteBusy = ref(false)
@@ -162,7 +163,7 @@ async function copyLink() {
         <option v-for="c in companyOptions" :key="c" :value="c">{{ c }}</option>
         <option v-if="hasNoCompany || companyFilter === 'none'" value="none">ยังไม่มีบริษัท</option>
       </select>
-      <button v-if="isDev" type="button" class="btn btn-sm btn-primary ml-auto" @click="creating = true">
+      <button v-if="canCreate" type="button" class="btn btn-sm btn-primary ml-auto" @click="creating = true">
         สร้างผู้ใช้
       </button>
     </div>
@@ -268,7 +269,7 @@ async function copyLink() {
                   คืนสิทธิ์
                 </button>
                 <button
-                  v-if="isDev" type="button" class="btn btn-sm btn-ghost text-error" @click="deleting = u"
+                  v-if="canDelete" type="button" class="btn btn-sm btn-ghost text-error" @click="deleting = u"
                 >
                   ลบบัญชี
                 </button>
@@ -281,7 +282,7 @@ async function copyLink() {
 
     <!-- กล่องอนุมัติ/แก้ไข — ตัวเลือกบทบาทมาจาก assignableRoles ที่ BE ส่งมา ไม่ได้ hardcode ฝั่งนี้ -->
     <UserEditDialog
-      v-if="editing" :user="editing" :assignable="assignable" :is-dev="isDev"
+      v-if="editing" :user="editing" :assignable="assignable" :is-dev="auth.canDo('users.edit-account')"
       @close="editing = null" @saved="onSaved"
     />
 

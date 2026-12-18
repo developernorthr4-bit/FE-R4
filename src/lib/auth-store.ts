@@ -18,6 +18,8 @@ export type User = {
    * optional เพราะ user ที่แคชไว้ก่อนมีระบบนี้ หรือ BE ตัวเก่า ไม่มีช่องนี้ → ใช้ role อย่างเดียว
    */
   pages?: string[]
+  /** สิ่งที่ทำได้ — BE คำนวณมาให้ · optional ด้วยเหตุผลเดียวกับ pages (ดู lib/actions.ts) */
+  actions?: string[]
 }
 
 export type Tokens = { accessToken: string; refreshToken: string }

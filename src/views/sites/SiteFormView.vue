@@ -88,11 +88,8 @@ const frequencies = ref<SiteFrequency[]>([])
 
 /** ภาพภายในสถานี — ยังเปิดให้ dev ดูคนเดียว (ผู้ใช้ตัดสิน 2026-09-30) */
 const showInfographic = computed(() => auth.user?.role === 'dev')
-/*
- * การ์ด Ticket — ตามสิทธิ์หน้า tickets ที่ BE ส่งมา (user.pages · optIn เปิดให้รายคน)
- * ไม่ใช้ canPage ตรง ๆ เพราะมันปล่อยผ่านเมื่อยังไม่มี pages (BE ตัวเก่า) แล้วการ์ดจะขึ้น 403 ให้ทุกคนเห็น
- */
-const showTickets = computed(() => auth.user?.role === 'dev' || !!auth.user?.pages?.includes('tickets'))
+/** การ์ด Ticket — ตามสิทธิ์หน้า tickets (optIn เปิดให้รายคน) */
+const showTickets = computed(() => auth.canPage('tickets'))
 const infographic = ref<InstanceType<typeof SiteInfographic> | null>(null)
 /** ชั่วโมงสำรองไฟ (ตู้ 1) — ทุก role เห็น · แก้แบต/ตู้แล้วต้องคำนวณใหม่ */
 const backupCard = ref<InstanceType<typeof BackupCard> | null>(null)
@@ -155,7 +152,7 @@ watch(
 const originalProvinceId = ref<number | null>(null)
 
 const canWriteTarget = computed(() => {
-  if (!form.provinceId) return auth.can('editor')
+  if (!form.provinceId) return auth.canDo('sites.write')
   return canWriteProvince(auth.user?.role, auth.user?.provinceScope, Number(form.provinceId))
 })
 const canWriteOriginal = computed(() => {
@@ -165,7 +162,7 @@ const canWriteOriginal = computed(() => {
 const canSave = computed(() => canWriteTarget.value && canWriteOriginal.value)
 
 const scopeMessage = computed(() => {
-  if (!auth.can('editor')) return 'บัญชีของคุณดูข้อมูลได้อย่างเดียว แก้ไขสถานีไม่ได้'
+  if (!auth.canDo('sites.write')) return 'บัญชีของคุณดูข้อมูลได้อย่างเดียว แก้ไขสถานีไม่ได้'
   if (!canWriteOriginal.value) return `${NO_SCOPE_MESSAGE} (สถานีนี้อยู่นอกขอบเขตของคุณ)`
   if (!canWriteTarget.value) return NO_SCOPE_MESSAGE
   return null
@@ -657,7 +654,7 @@ const siteGrade = ref<string | null>(null)
       -->
       <div class="divider mb-4 mt-8" />
 
-      <SiteOnlineSection :site-id="id" :site-code="form.siteCode" :can-edit="canWriteOriginal" />
+      <SiteOnlineSection :site-id="id" :site-code="form.siteCode" :can-edit="canWriteOriginal && auth.canDo('online.move')" />
     </template>
   </AppLayout>
 </template>

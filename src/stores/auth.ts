@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { canDo, type ActionKey } from '../lib/actions'
 import { authStore, type User } from '../lib/auth-store'
 import { canPage } from '../lib/pages'
 import { atLeast, type Role } from '../lib/roles'
@@ -22,8 +23,10 @@ export const useAuthStore = defineStore('auth', {
   getters: {
     isAuthenticated: (s) => s.user !== null,
     role: (s): Role | undefined => s.user?.role,
-    /** ใช้ซ่อนเมนู/ปุ่ม — ไม่ใช่ด่านความปลอดภัย BE ตรวจซ้ำทุก endpoint */
+    /** ระดับ role ตรง ๆ — เหลือไว้ให้หน้าที่เป็นของ dev เสมอ (ตั้งค่าระบบ) นอกนั้นใช้ canDo */
     can: (s) => (min: Role) => atLeast(s.user?.role, min),
+    /** ทำสิ่งนี้ได้ไหม — ใช้ซ่อนเมนู/ปุ่ม ไม่ใช่ด่านความปลอดภัย BE ตรวจซ้ำทุก endpoint */
+    canDo: (s) => (key: ActionKey) => canDo(s.user, key),
     /** สิทธิ์รายหน้า — ผ่านถ้าเข้าได้อย่างน้อยหนึ่ง key · ใช้ซ่อนเมนู/กันเส้นทาง BE บังคับจริง */
     canPage: (s) => (keys: string | readonly string[] | undefined) => canPage(s.user, keys),
   },

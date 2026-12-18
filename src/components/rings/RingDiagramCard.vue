@@ -32,7 +32,7 @@ const props = defineProps<{
 }>()
 
 const auth = useAuthStore()
-const showTickets = computed(() => auth.user?.role === 'dev' || !!auth.user?.pages?.includes('tickets'))
+const showTickets = computed(() => auth.canPage('tickets'))
 
 const MONTH_OPTIONS = [3, 6, 12] as const
 const view = ref<'diagram' | 'table'>('diagram')

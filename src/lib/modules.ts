@@ -23,6 +23,7 @@ import {
   Waypoints,
   Wrench,
 } from 'lucide-vue-next'
+import type { ActionKey } from './actions'
 import type { Role } from './roles'
 
 /**
@@ -32,7 +33,7 @@ import type { Role } from './roles'
  * เพิ่มงานใหม่ = เพิ่มหนึ่งรายการที่นี่ ไม่ต้องไปแก้ Home.vue กับ AppLayout.vue
  * ให้ตรงกันเอง ซึ่งเป็นงานที่ลืมง่ายและอาการที่ได้คือโมดูลโผล่บนเมนูแต่ไม่มีการ์ด
  *
- * ที่สำคัญกว่านั้นคือ `min` — ถ้าแยกรายการเป็นสองชุด กติกาสิทธิ์จะถูกเขียนซ้ำ
+ * ที่สำคัญกว่านั้นคือ `action` / `min` — ถ้าแยกรายการเป็นสองชุด กติกาสิทธิ์จะถูกเขียนซ้ำ
  * แล้ววันหนึ่งจะตั้งไม่ตรงกัน ซึ่งกลายเป็นเรื่องสิทธิ์ ไม่ใช่แค่เรื่องหน้าตา
  *
  * ⚠️ นี่เป็นแค่การซ่อนสิ่งที่กดไปก็ไม่ผ่าน — router.beforeEach กันที่ route
@@ -49,7 +50,9 @@ export type AppModule = {
   group: ModuleGroup
   /** ไอคอนจาก lucide-vue-next — สีมาจากกลุ่ม (GROUP_TONE) ไม่ได้ตั้งรายโมดูล */
   icon: Component
-  /** บทบาทขั้นต่ำ — ต่ำกว่านี้ไม่เรนเดอร์ทั้งการ์ดและปุ่มบนเมนู */
+  /** ทำสิ่งนี้ไม่ได้ = ไม่เรนเดอร์ทั้งการ์ดและปุ่มบนเมนู — ต้องตรงกับ meta.action ของเส้นทาง `to` */
+  action?: ActionKey
+  /** บทบาทขั้นต่ำ — ใช้เฉพาะหน้าที่เป็นของ dev เสมอ (ตั้งค่าระบบ / สิทธิ์รายหน้า) นอกนั้นใช้ action */
   min?: Role
   /**
    * ปักหมุดไว้บนแถบด้านบนด้วยหรือไม่
@@ -67,7 +70,7 @@ export type AppModule = {
    * เพราะเป็นหน้าลูกของมันจริง ๆ ไม่ใช่คนละงาน
    */
   exact?: boolean
-  /** ยังไม่ได้ทำ — การ์ดขึ้นแบบจางและกดไม่ได้ คนละเรื่องกับ min ที่ไม่ขึ้นเลย */
+  /** ยังไม่ได้ทำ — การ์ดขึ้นแบบจางและกดไม่ได้ คนละเรื่องกับ action/min ที่ไม่ขึ้นเลย */
   soon?: boolean
   /** สิทธิ์รายหน้า — ต้องตรงกับ meta.page ของเส้นทาง `to` ไม่ตั้ง = ไม่คุม (เช่น settings ของ dev) */
   page?: string
@@ -207,7 +210,7 @@ export const MODULES: AppModule[] = [
     label: 'นำเข้าเกรดสถานี',
     description: 'ไฟล์ Site Grading จากส่วนกลาง — อัปเดตเฉพาะช่องเกรด รหัสที่ยังไม่มีจะถูกสร้างแบบไม่มีพิกัด',
     group: 'data',
-    min: 'admin',
+    action: 'sites.import-grades',
   },
   {
     to: '/sites/kmz',
@@ -216,7 +219,7 @@ export const MODULES: AppModule[] = [
     label: 'อัปเดตสถานีจาก KMZ',
     description: 'ไฟล์ ONAIR / ONProgress / site cancel ของค่าย — ตรวจก่อนว่าพิกัด ชื่อ ค่าย สถานะ ต่างจากระบบตรงไหน แล้วเลือกอัปเดต',
     group: 'data',
-    min: 'admin',
+    action: 'sites.import-kmz',
   },
   {
     to: '/sites/backup',
@@ -241,7 +244,7 @@ export const MODULES: AppModule[] = [
     label: 'จัดการผู้ใช้',
     description: 'บัญชีผู้ใช้ บทบาท และขอบเขตจังหวัดที่แก้ข้อมูลได้',
     group: 'system',
-    min: 'admin',
+    action: 'users.manage',
   },
   {
     to: '/settings',
@@ -282,22 +285,26 @@ export const MODULES: AppModule[] = [
     label: 'OLT Bot',
     description: 'ตรวจค่าแสง 1490Rx ทีละหลายรายการ แล้วได้ผลกลับมาเป็นไฟล์ Excel',
     group: 'track#c',
-    min: 'editor',
+    action: 'olt.run',
   },
 ]
 
 /**
  * กรองด้วยกติกาสิทธิ์ชุดเดียวกันทั้งการ์ดและแถบบน
  *
- * รับ `can` เข้ามาแทนที่จะเรียก store เอง เพื่อให้ไฟล์นี้ไม่ผูกกับ Pinia
+ * รับตัวเช็คสิทธิ์เข้ามา (ส่ง auth store ทั้งก้อนได้เลย) แทนที่จะเรียก store เอง เพื่อให้ไฟล์นี้ไม่ผูกกับ Pinia
  * เอาไปเขียนเทสต์ได้โดยไม่ต้องตั้ง app ทั้งก้อนขึ้นมา (แพตเทิร์นเดียวกับ lib/sites.ts)
  */
 export function accessibleModules(
   modules: AppModule[],
-  can: (min: Role) => boolean,
-  canPage: (keys: string | undefined) => boolean = () => true,
+  auth: {
+    can: (min: Role) => boolean
+    canDo: (key: ActionKey) => boolean
+    canPage: (keys: string | undefined) => boolean
+  },
 ): AppModule[] {
-  return modules.filter((m) => (!m.min || can(m.min)) && canPage(m.page))
+  return modules.filter((m) =>
+    (!m.min || auth.can(m.min)) && (!m.action || auth.canDo(m.action)) && auth.canPage(m.page))
 }
 
 /** โมดูลที่ปักหมุดบนแถบด้านบน — ลำดับตามที่ประกาศไว้ในทะเบียน */

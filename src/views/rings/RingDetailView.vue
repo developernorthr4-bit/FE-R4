@@ -40,7 +40,7 @@ const route = useRoute()
 const auth = useAuthStore()
 
 /** เปลี่ยนชื่อวงได้เฉพาะ dev/admin (BE บังคับซ้ำ) */
-const canEdit = computed(() => auth.can('admin'))
+const canEdit = computed(() => auth.canDo('topology.edit'))
 const showRename = ref(false)
 const historyKey = ref(0)
 

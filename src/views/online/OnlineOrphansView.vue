@@ -26,6 +26,7 @@ import { useAuthStore } from '@/stores/auth'
 const PAGE_SIZE = 50
 
 const auth = useAuthStore()
+const canMove = computed(() => auth.canDo('online.move'))
 const moving = ref<OrphanOlt | null>(null)
 const flash = ref<{ text: string; siteId?: string | null; siteCode?: string | null } | null>(null)
 
@@ -199,7 +200,7 @@ function coords(o: { lat: number | null; lng: number | null }): string {
               <th class="text-right">L1</th>
               <th class="text-right">L2</th>
               <th>พิกัดของ OLT</th>
-              <th v-if="auth.can('editor')" />
+              <th v-if="canMove" />
             </tr>
           </thead>
           <tbody>
@@ -214,7 +215,7 @@ function coords(o: { lat: number | null; lng: number | null }): string {
               <td class="text-right">{{ o.l1Count.toLocaleString() }}</td>
               <td class="text-right">{{ o.l2Count.toLocaleString() }}</td>
               <td class="font-mono text-xs opacity-70">{{ coords(o) }}</td>
-              <td v-if="auth.can('editor')" class="text-right">
+              <td v-if="canMove" class="text-right">
                 <button
                   type="button" class="btn btn-xs btn-ghost"
                   title="รู้แล้วว่า OLT นี้ขึ้นอยู่กับสถานีไหน — ผูกเองแล้วล็อกไว้ไม่ให้ไฟล์ทับ"
@@ -226,7 +227,7 @@ function coords(o: { lat: number | null; lng: number | null }): string {
             </tr>
 
             <tr v-if="!page.olts.length">
-              <td :colspan="auth.can('editor') ? 7 : 6" class="py-6 text-center text-sm opacity-70">
+              <td :colspan="canMove ? 7 : 6" class="py-6 text-center text-sm opacity-70">
                 ไม่พบรายการตามเงื่อนไขนี้
               </td>
             </tr>

@@ -138,7 +138,7 @@ const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
         <button type="button" class="btn btn-ghost btn-sm" @click="showFormula = !showFormula">
           {{ showFormula ? 'ซ่อนสูตร' : 'สูตรคำนวณ' }}
         </button>
-        <RouterLink v-if="auth.user?.role === 'dev'" to="/settings/backup" class="btn btn-ghost btn-sm">ตั้งเกณฑ์</RouterLink>
+        <RouterLink v-if="auth.canDo('backup.rules')" to="/settings/backup" class="btn btn-ghost btn-sm">ตั้งเกณฑ์</RouterLink>
         <button type="button" class="btn btn-sm" :disabled="exporting" @click="doExport">
           <span v-if="exporting" class="loading loading-spinner loading-xs" /> ส่งออก Excel
         </button>

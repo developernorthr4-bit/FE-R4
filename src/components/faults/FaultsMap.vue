@@ -40,7 +40,7 @@ const SELECT_MAX = 100
 const auth = useAuthStore()
 const theme = useThemeStore()
 const me = computed(() => auth.user?.id ?? null)
-const canClaim = computed(() => auth.can('editor'))
+const canClaim = computed(() => auth.canDo('faults.claim'))
 
 const el = ref<HTMLElement | null>(null)
 const map = shallowRef<L.Map | null>(null)

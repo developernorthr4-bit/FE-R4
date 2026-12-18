@@ -19,7 +19,7 @@ import { useAuthStore } from '@/stores/auth'
  */
 type Tab = 'mine' | 'unclaimed' | 'team'
 const auth = useAuthStore()
-const canClaim = computed(() => auth.can('editor'))
+const canClaim = computed(() => auth.canDo('faults.claim'))
 const tab = ref<Tab>(canClaim.value ? 'mine' : 'unclaimed')
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)

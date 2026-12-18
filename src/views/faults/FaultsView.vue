@@ -34,8 +34,8 @@ const notice = ref<string | null>(null)
 
 const page = computed(() => Math.floor((filters.offset ?? 0) / PAGE_SIZE) + 1)
 const pages = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
-const canEdit = computed(() => auth.can('editor'))
-const isAdmin = computed(() => auth.can('admin'))
+const canImport = computed(() => auth.canDo('faults.import'))
+const canArchive = computed(() => auth.canDo('faults.archive'))
 
 onMounted(async () => {
   notice.value = useFlashStore().take()
@@ -102,7 +102,7 @@ const pct = (n: number) => (summary.value?.total ? `${((n / summary.value.total)
         <button type="button" class="btn btn-sm" :disabled="exporting || !total" @click="doExport">
           <span v-if="exporting" class="loading loading-spinner loading-xs" />ส่งออก Excel
         </button>
-        <RouterLink v-if="canEdit" to="/faults/import" class="btn btn-primary btn-sm">นำเข้าไฟล์</RouterLink>
+        <RouterLink v-if="canImport" to="/faults/import" class="btn btn-primary btn-sm">นำเข้าไฟล์</RouterLink>
       </template>
     </PageHeader>
 
@@ -111,7 +111,7 @@ const pct = (n: number) => (summary.value?.total ? `${((n / summary.value.total)
       <span class="opacity-70">กฎเก็บข้อมูล: CM ที่ซ่อมเสร็จเกิน {{ lookups.archive.months }} เดือน (ก่อน {{ lookups.archive.before }}) จะถูกลบออกจากระบบพร้อมผลตรวจและรูป</span>
       <span v-if="lookups.archive.pending" class="badge badge-warning badge-sm">ค้าง archive {{ lookups.archive.pending.toLocaleString() }} แถว</span>
       <span v-if="lookups.archive.last" class="opacity-60">ล่าสุด {{ formatDateTime(lookups.archive.last.at) }} ลบ {{ lookups.archive.last.deleted.toLocaleString() }} แถว (ก่อน {{ lookups.archive.last.before }})</span>
-      <RouterLink v-if="isAdmin" to="/faults/archive" class="link link-primary">จัดการ archive</RouterLink>
+      <RouterLink v-if="canArchive" to="/faults/archive" class="link link-primary">จัดการ archive</RouterLink>
     </div>
 
     <!-- สรุปตามตัวกรอง (ไม่รวมตัวกรองผลตรวจ) — กดเพื่อกรอง -->
@@ -230,7 +230,7 @@ const pct = (n: number) => (summary.value?.total ? `${((n / summary.value.total)
 
     <div v-else-if="!rows.length" class="card border border-base-300 bg-base-100">
       <div class="card-body text-sm opacity-70">
-        ไม่พบจุดซ่อมตามเงื่อนไขนี้<template v-if="canEdit"> — ถ้ายังไม่เคยนำเข้า ใช้ปุ่ม "นำเข้าไฟล์" ด้านบน</template>
+        ไม่พบจุดซ่อมตามเงื่อนไขนี้<template v-if="canImport"> — ถ้ายังไม่เคยนำเข้า ใช้ปุ่ม "นำเข้าไฟล์" ด้านบน</template>
       </div>
     </div>
 

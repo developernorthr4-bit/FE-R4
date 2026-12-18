@@ -2,13 +2,16 @@ import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { ensureServerAwake, isServerStale } from '../lib/server-wake'
 import { useAuthStore } from '../stores/auth'
 import { useFlashStore } from '../stores/flash'
+import type { ActionKey } from '../lib/actions'
 import type { Role } from '../lib/roles'
 
 declare module 'vue-router' {
   interface RouteMeta {
     /** ต้องล็อกอินก่อน */
     requiresAuth?: boolean
-    /** บทบาทขั้นต่ำ — ตรวจด้วย ROLE_LEVEL ไม่ใช่เทียบชื่อตรง ๆ */
+    /** ต้องทำสิ่งนี้ได้ถึงเข้าหน้านี้ — key ใน lib/actions.ts / BE ACTIONS */
+    action?: ActionKey
+    /** บทบาทขั้นต่ำ — ใช้เฉพาะหน้าที่เป็นของ dev เสมอ (ตั้งค่าระบบ) นอกนั้นใช้ action */
     minRole?: Role
     /** ล็อกอินอยู่แล้วห้ามเข้า (หน้า login / register) */
     guestOnly?: boolean
@@ -59,12 +62,12 @@ const router = createRouter({
     // ทุกคนที่ล็อกอินมาตั้งแต่ต้น การลดด่านตรงนี้จึงไม่ได้เปิดข้อมูลอะไรใหม่)
     { path: '/sites/manage', name: 'sites-manage', component: () => import('../views/sites/SitesManageView.vue'), meta: { requiresAuth: true, page: 'sites-manage' } },
     // นำเข้าเกรดสถานี — แก้ข้อมูลทั้งตาราง จึงจำกัดที่ admin
-    { path: '/sites/grades', name: 'site-grades', component: () => import('../views/sites/SiteGradeImportView.vue'), meta: { requiresAuth: true, page: 'site-grades', minRole: 'admin' } },
+    { path: '/sites/grades', name: 'site-grades', component: () => import('../views/sites/SiteGradeImportView.vue'), meta: { requiresAuth: true, page: 'site-grades', action: 'sites.import-grades' } },
     // อัปเดตสถานีจากไฟล์ KMZ ของค่าย — เขียนทับทั้งภาค จึงจำกัดที่ admin เหมือนนำเข้าเกรด
-    { path: '/sites/kmz', name: 'site-kmz', component: () => import('../views/sites/SiteKmzImportView.vue'), meta: { requiresAuth: true, page: 'site-kmz', minRole: 'admin' } },
+    { path: '/sites/kmz', name: 'site-kmz', component: () => import('../views/sites/SiteKmzImportView.vue'), meta: { requiresAuth: true, page: 'site-kmz', action: 'sites.import-kmz' } },
     // ชั่วโมงสำรองไฟตามเกรด (สูตรที่ BE src/backup/calc.ts) — อ่านอย่างเดียว ทุก role
     { path: '/sites/backup', name: 'site-backup', component: () => import('../views/sites/BackupReportView.vue'), meta: { requiresAuth: true, page: 'site-backup' } },
-    { path: '/sites/new', name: 'site-new', component: () => import('../views/sites/SiteFormView.vue'), meta: { requiresAuth: true, page: 'sites-manage', minRole: 'editor' } },
+    { path: '/sites/new', name: 'site-new', component: () => import('../views/sites/SiteFormView.vue'), meta: { requiresAuth: true, page: 'sites-manage', action: 'sites.write' } },
     // ไม่มี minRole เหมือน /sites/manage — viewer เปิดดูข้อมูลสถานีกับตู้/อุปกรณ์/แบตได้
     // ฟอร์มปิดปุ่มบันทึกเองผ่าน canSave และขึ้นข้อความบอกเหตุผลอยู่แล้ว
     // ต่างจาก /sites/new ที่ยังต้องเป็น editor เพราะเปิดมาเพื่อ "สร้าง" อย่างเดียว
@@ -93,18 +96,18 @@ const router = createRouter({
     { path: '/surveys/:id/print', name: 'survey-print', component: () => import('../views/surveys/SurveyPrintView.vue'), meta: { requiresAuth: true, page: 'surveys' } },
     // จุดซ่อม CM จากไฟล์ NOC + ผลตรวจของทีม Audit
     { path: '/faults', name: 'faults', component: () => import('../views/faults/FaultsView.vue'), meta: { requiresAuth: true, page: 'faults' } },
-    { path: '/faults/import', name: 'fault-import', component: () => import('../views/faults/FaultImportView.vue'), meta: { requiresAuth: true, page: 'faults', minRole: 'editor' } },
+    { path: '/faults/import', name: 'fault-import', component: () => import('../views/faults/FaultImportView.vue'), meta: { requiresAuth: true, page: 'faults', action: 'faults.import' } },
     { path: '/faults/map', name: 'faults-map', component: () => import('../views/faults/FaultsMapView.vue'), meta: { requiresAuth: true, page: 'faults-map' } },
     { path: '/faults/plan', name: 'faults-plan', component: () => import('../views/faults/FaultPlanView.vue'), meta: { requiresAuth: true, page: 'faults-plan' } },
     // archive ลบข้อมูลถาวร — admin เท่านั้น
-    { path: '/faults/archive', name: 'faults-archive', component: () => import('../views/faults/FaultArchiveView.vue'), meta: { requiresAuth: true, page: 'faults', minRole: 'admin' } },
+    { path: '/faults/archive', name: 'faults-archive', component: () => import('../views/faults/FaultArchiveView.vue'), meta: { requiresAuth: true, page: 'faults', action: 'faults.archive' } },
     { path: '/embed/faults-map', name: 'embed-faults-map', component: () => import('../views/embed/EmbedFaultsMapView.vue'), meta: { requiresAuth: true, page: 'faults-map' } },
     // Ticket แจ้งเสียจาก NOC — หน้า tickets เป็น optIn (ไม่ได้ตั้ง = เข้าไม่ได้) เปิดให้รายคนที่ /settings/permissions
     // import ต้อง dev เสมอ (BE requireRole('dev'))
     { path: '/tickets', name: 'tickets', component: () => import('../views/tickets/TicketsView.vue'), meta: { requiresAuth: true, page: 'tickets' } },
-    { path: '/tickets/import', name: 'ticket-import', component: () => import('../views/tickets/TicketImportView.vue'), meta: { requiresAuth: true, page: 'tickets', minRole: 'dev' } },
+    { path: '/tickets/import', name: 'ticket-import', component: () => import('../views/tickets/TicketImportView.vue'), meta: { requiresAuth: true, page: 'tickets', action: 'tickets.import' } },
     // archive ลบข้อมูลถาวร — admin เท่านั้น (BE requireRole('admin','dev'))
-    { path: '/tickets/archive', name: 'ticket-archive', component: () => import('../views/tickets/TicketArchiveView.vue'), meta: { requiresAuth: true, page: 'tickets', minRole: 'admin' } },
+    { path: '/tickets/archive', name: 'ticket-archive', component: () => import('../views/tickets/TicketArchiveView.vue'), meta: { requiresAuth: true, page: 'tickets', action: 'tickets.archive' } },
     // รายละเอียดใบเดียว — path คงที่ข้างบน (import/archive) Vue Router ให้ลำดับก่อน param อยู่แล้ว
     { path: '/tickets/:ticketNo', name: 'ticket-detail', component: () => import('../views/tickets/TicketDetailView.vue'), meta: { requiresAuth: true, page: 'tickets', remountOnParams: true } },
     { path: '/faults/:id', name: 'fault-audit', component: () => import('../views/faults/FaultAuditView.vue'), meta: { requiresAuth: true, page: ['faults', 'faults-map', 'faults-plan'] } },
@@ -118,22 +121,22 @@ const router = createRouter({
 
     // แผนงาน (Planwork) + Overrun — หน้า optIn · นำเข้า Admin ขึ้นไป (BE requireRole) · /planwork/import ต้องมาก่อน /:refNo
     { path: '/planwork', name: 'planwork', component: () => import('../views/planwork/PlanworkView.vue'), meta: { requiresAuth: true, page: 'planwork' } },
-    { path: '/planwork/import', name: 'planwork-import', component: () => import('../views/planwork/PlanworkImportView.vue'), meta: { requiresAuth: true, page: 'planwork', minRole: 'admin' } },
+    { path: '/planwork/import', name: 'planwork-import', component: () => import('../views/planwork/PlanworkImportView.vue'), meta: { requiresAuth: true, page: 'planwork', action: 'planwork.import' } },
     { path: '/planwork/:refNo', name: 'planwork-detail', component: () => import('../views/planwork/PlanworkDetailView.vue'), meta: { requiresAuth: true, page: 'planwork', remountOnParams: true } },
 
-    { path: '/users', name: 'users', component: () => import('../views/users/UsersView.vue'), meta: { requiresAuth: true, page: 'users', minRole: 'admin' } },
+    { path: '/users', name: 'users', component: () => import('../views/users/UsersView.vue'), meta: { requiresAuth: true, page: 'users', action: 'users.manage' } },
 
     // OLT Bot — ต้อง editor ขึ้นไป ต่างจาก /sites/manage ที่เปิดให้ viewer ดูได้
     // เพราะหน้านี้ไม่ได้แค่แสดงข้อมูล แต่ยิงคำขอออกไปหาระบบภายนอกในนามคนกด
     // (BE กันด้วย requireRole เหมือนกัน ตรงนี้เป็นแค่การไม่พาเข้าไปเจอหน้าที่ใช้ไม่ได้)
-    { path: '/olt-bot', name: 'olt-bot', component: () => import('../views/olt/OltBotView.vue'), meta: { requiresAuth: true, page: 'olt-bot', minRole: 'editor' } },
+    { path: '/olt-bot', name: 'olt-bot', component: () => import('../views/olt/OltBotView.vue'), meta: { requiresAuth: true, page: 'olt-bot', action: 'olt.run' } },
 
     // ตั้งค่าระบบ (สวิตช์ audit_log) — dev เท่านั้น เพราะเป็นอำนาจคนละชั้นกับการแก้ข้อมูล
     // /settings/audit ต้องมาก่อน /settings ไม่ได้ เพราะสองเส้นทางนี้ไม่คลุมกัน (ไม่มี :param)
     { path: '/settings', name: 'settings', component: () => import('../views/settings/SettingsView.vue'), meta: { requiresAuth: true, minRole: 'dev' } },
     { path: '/settings/audit', name: 'settings-audit', component: () => import('../views/settings/AuditLogView.vue'), meta: { requiresAuth: true, minRole: 'dev' } },
     // เกณฑ์ชั่วโมงสำรองไฟ — dev เท่านั้น ตรงกับ BE PUT /backup/rules (requireRole('dev'))
-    { path: '/settings/backup', name: 'settings-backup', component: () => import('../views/settings/BackupSettingsView.vue'), meta: { requiresAuth: true, minRole: 'dev' } },
+    { path: '/settings/backup', name: 'settings-backup', component: () => import('../views/settings/BackupSettingsView.vue'), meta: { requiresAuth: true, action: 'backup.rules' } },
     // สิทธิ์รายหน้า (Permission Manager) — dev เท่านั้น ตรงกับ BE /permissions (requireRole('dev'))
     { path: '/settings/permissions', name: 'settings-permissions', component: () => import('../views/settings/PermissionsView.vue'), meta: { requiresAuth: true, minRole: 'dev' } },
 
@@ -171,6 +174,7 @@ router.beforeEach(async (to, from) => {
   }
   // สิทธิ์ไม่ถึงส่งกลับหน้าหลัก ไม่ใช่ /login เพราะเขาล็อกอินแล้ว
   if (to.meta.minRole && !auth.can(to.meta.minRole)) return { name: 'home' }
+  if (to.meta.action && !auth.canDo(to.meta.action)) return { name: 'home' }
 
   // สิทธิ์รายหน้าเปลี่ยนได้ทุกเมื่อ — ดึงใหม่ก่อนตัดสิน (เว้นห่าง 60 วิ ไม่ยิงทุกการคลิก)
   if (to.meta.page) {

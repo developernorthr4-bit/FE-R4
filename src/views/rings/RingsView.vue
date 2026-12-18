@@ -22,7 +22,7 @@ import { useAuthStore } from '@/stores/auth'
 const PAGE_SIZE = 25
 
 const auth = useAuthStore()
-const canEdit = computed(() => auth.can('admin'))
+const canEdit = computed(() => auth.canDo('topology.edit'))
 const showAdd = ref(false)
 
 const summary = ref<RingSummary | null>(null)

@@ -25,7 +25,7 @@ const auth = useAuthStore()
 const notice = useFlashStore().take()
 
 /** เห็นเฉพาะโมดูลที่บทบาทตัวเองถึง — ตัวที่ไม่ถึงไม่เรนเดอร์เลย ไม่ใช่ทำจาง */
-const visible = computed(() => accessibleModules(MODULES, auth.can, auth.canPage))
+const visible = computed(() => accessibleModules(MODULES, auth))
 
 /** กลุ่มที่ไม่เหลือโมดูลเลยต้องไม่โผล่เป็นหัวข้อลอย ๆ (viewer ไม่เห็นกลุ่ม "ระบบ") */
 const groups = computed(() =>

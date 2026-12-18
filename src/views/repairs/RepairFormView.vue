@@ -123,7 +123,7 @@ function setStatus(s: RepairStatus | undefined) {
   const d = detail.value
   if (!s || !d || d.job.status === s) return
   d.job = { ...d.job, status: s }
-  if (auth.can('editor') || d.job.createdBy !== auth.user?.id) return
+  if (auth.canDo('repairs.edit-any') || d.job.createdBy !== auth.user?.id) return
   const edit = s !== 'complete'
   d.can = { ...d.can, edit, delete: edit, submit: edit && s === 'draft' }
 }

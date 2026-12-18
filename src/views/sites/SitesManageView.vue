@@ -59,16 +59,16 @@ const page = computed(() => Math.floor((filters.offset ?? 0) / PAGE_SIZE) + 1)
 const pages = computed(() => Math.max(Math.ceil(total.value / PAGE_SIZE), 1))
 
 /** สร้างสถานีใหม่ได้ถ้าเขียนได้อย่างน้อยหนึ่งจังหวัด — จังหวัดไหนไปว่ากันในฟอร์ม */
-const canCreate = computed(() => auth.can('editor'))
-const canImportGrade = computed(() => auth.can('admin'))
-const canImportKmz = computed(() => auth.can('admin') && auth.canPage('site-kmz'))
+const canCreate = computed(() => auth.canDo('sites.write'))
+const canImportGrade = computed(() => auth.canDo('sites.import-grades'))
+const canImportKmz = computed(() => auth.canDo('sites.import-kmz') && auth.canPage('site-kmz'))
 
 /**
  * แยก "บทบาทเขียนไม่ได้" ออกจาก "จังหวัดนี้ไม่ใช่ของคุณ" — สองอย่างนี้ต้องไปทำ
  * คนละเรื่องกันต่อ (ขอเปลี่ยนบทบาท กับ ขอเพิ่มขอบเขตจังหวัด) ถ้าเขียนป้ายเดียว
  * viewer จะเห็นคำว่า "นอกขอบเขต" ทุกแถวแล้วเข้าใจผิดว่าไปขอจังหวัดเพิ่มได้
  */
-const canWriteAnywhere = computed(() => auth.can('editor'))
+const canWriteAnywhere = computed(() => auth.canDo('sites.write'))
 
 function canEdit(row: SiteRow): boolean {
   return canWriteProvince(auth.user?.role, auth.user?.provinceScope, row.provinceId)

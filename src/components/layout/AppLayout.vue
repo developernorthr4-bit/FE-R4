@@ -31,7 +31,7 @@ const busy = ref(false)
 
 const ACTIVE = 'btn-active font-medium'
 
-const items = computed(() => accessibleModules(NAV_MODULES, auth.can, auth.canPage))
+const items = computed(() => accessibleModules(NAV_MODULES, auth))
 
 async function handleLogout() {
   busy.value = true
