@@ -241,8 +241,8 @@ export function checkCoords(latText: string, lngText: string): CoordCheck {
  * มีไว้ซ่อนปุ่มที่กดไปก็โดนปฏิเสธอยู่ดี ไม่ใช่ด่านความปลอดภัย
  * BE ตรวจซ้ำทุก endpoint เสมอ ต่อให้แก้ตัวแปรใน DevTools ก็ยิงผ่านไม่ได้
  *
- * กติกา: viewer เขียนไม่ได้ · admin/dev เขียนได้ทุกจังหวัด ·
- *        editor เขียนได้เฉพาะจังหวัดใน scope · scope = null แปลว่าไม่จำกัด
+ * กติกา: viewer เขียนไม่ได้ · dev เขียนได้ทุกจังหวัด ·
+ *        editor/admin เขียนได้เฉพาะจังหวัดใน scope · scope = null แปลว่าไม่จำกัด
  */
 export function canWriteProvince(
   role: Role | undefined,
@@ -250,7 +250,7 @@ export function canWriteProvince(
   provinceId: number,
 ): boolean {
   if (!atLeast(role, 'editor')) return false
-  if (atLeast(role, 'admin')) return true
+  if (role === 'dev') return true
   if (scope === null || scope === undefined) return true
   return scope.includes(provinceId)
 }

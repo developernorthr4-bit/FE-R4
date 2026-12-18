@@ -26,6 +26,8 @@ const FILTERS: { value: UserStatus | 'all'; label: string }[] = [
 const filter = ref<UserStatus | 'all'>('pending')
 const rows = ref<AdminUser[]>([])
 const assignable = ref<Role[]>([])
+/** รหัสบริษัทเมื่อ BE ให้เห็นเฉพาะบริษัทตัวเอง (admin ที่ไม่ใช่บริษัทผู้คุมงาน) */
+const companyScope = ref<string | null>(null)
 const provinces = ref<Province[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -74,6 +76,7 @@ async function load() {
     const data = await listUsers(filter.value)
     rows.value = data.users
     assignable.value = data.assignableRoles
+    companyScope.value = data.companyScope ?? null
   } catch (err) {
     error.value = errorMessage(err, 'โหลดรายชื่อผู้ใช้ไม่สำเร็จ')
   } finally {
@@ -153,7 +156,8 @@ async function copyLink() {
           {{ f.label }}
         </button>
       </div>
-      <select v-model="companyFilter" class="select select-bordered select-sm w-auto" aria-label="กรองตามบริษัท">
+      <p v-if="companyScope" class="text-sm text-base-content/70">คุณเห็นเฉพาะผู้ใช้ของบริษัท {{ companyScope }}</p>
+      <select v-else v-model="companyFilter" class="select select-bordered select-sm w-auto" aria-label="กรองตามบริษัท">
         <option value="">ทุกบริษัท</option>
         <option v-for="c in companyOptions" :key="c" :value="c">{{ c }}</option>
         <option v-if="hasNoCompany || companyFilter === 'none'" value="none">ยังไม่มีบริษัท</option>

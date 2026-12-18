@@ -14,6 +14,7 @@ import {
  *
  * - รายชื่อบริษัท = ตัวเลือกใน dropdown หน้าสมัคร (เฉพาะที่เปิดใช้งาน)
  * - หน้าของบริษัท = ชั้นสิทธิ์ใต้กลุ่มและรายคน (ลำดับใน BE src/auth/pages.ts)
+ *   หน้าที่ไม่ได้ตั้ง: บริษัทผู้คุมงาน (seesAll) = ตาม role · บริษัทอื่น = ปิด
  * - ไม่มีลบ เพราะผู้ใช้อ้างบริษัทอยู่ — ปิดใช้งานแทน (หายจากหน้าสมัคร คนเดิมใช้ได้ตามปกติ)
  *
  * บันทึกแล้ว emit 'saved' ให้หน้าแม่โหลดใหม่ทั้งหน้า เพราะผลจริงในแท็บผู้ใช้เปลี่ยนตาม
@@ -42,10 +43,11 @@ const draft = ref<Draft | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
 
-function summarize(map: PageMap): string {
-  const v = Object.values(map)
+function summarize(c: PermissionCompany): string {
+  const v = Object.values(c.pages)
   const off = v.filter((x) => !x).length
   const on = v.filter((x) => x).length
+  if (!c.seesAll) return on ? `เปิด ${on} หน้า · ที่เหลือปิด` : 'ยังไม่ได้เปิดหน้าไหน'
   if (!off && !on) return 'ไม่ได้ตั้งหน้า (ทุกหน้าตาม role)'
   return [off ? `ปิด ${off} หน้า` : '', on ? `เปิด ${on} หน้า` : ''].filter(Boolean).join(' · ')
 }
@@ -106,7 +108,7 @@ async function toggleActive(c: PermissionCompany) {
   <section class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-sm text-base-content/70">
-        รายชื่อนี้คือตัวเลือกในหน้าสมัคร · หน้าที่บริษัทไม่ได้ตั้ง = เข้าได้ตาม role ·
+        รายชื่อนี้คือตัวเลือกในหน้าสมัคร · หน้าที่ไม่ได้ตั้ง = ปิด (ยกเว้นบริษัทผู้คุมงาน = เข้าได้ตาม role) ·
         ตั้งรายคนและกลุ่มชนะค่าของบริษัทเสมอ
       </p>
       <button v-if="!draft" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="newCompany">
@@ -152,8 +154,8 @@ async function toggleActive(c: PermissionCompany) {
           <label class="flex cursor-pointer items-start gap-2">
             <input v-model="draft.seesAll" type="checkbox" class="checkbox checkbox-sm mt-0.5" :disabled="busy">
             <span class="text-sm">
-              ผู้คุมงาน — เห็นงานของทุกบริษัท
-              <span class="block text-xs text-base-content/60">มีผลกับบันทึกงาน Before / After (Track#B) แล้ว (บริษัทอื่นเห็นเฉพาะงานของตัวเอง) · งานสำรวจ / OLT Bot ตามมาทีหลัง</span>
+              ผู้คุมงาน — เห็นงานและผู้ใช้ของทุกบริษัท
+              <span class="block text-xs text-base-content/60">มีผลกับบันทึกงาน Before / After (Track#B) แล้ว (บริษัทอื่นเห็นเฉพาะงานของตัวเอง) · งานสำรวจ / OLT Bot ตามมาทีหลัง · Admin จัดการผู้ใช้ได้ทุกบริษัท (บริษัทอื่นเฉพาะคนของตัวเอง) · หน้าที่ไม่ได้ตั้งเข้าได้ตาม role (บริษัทอื่นปิด)</span>
             </span>
           </label>
         </div>
@@ -161,7 +163,9 @@ async function toggleActive(c: PermissionCompany) {
         <p class="text-xs text-base-content/60">
           "เปิด" ไม่ทำให้ใครเข้าหน้าที่เกิน role ของตัวเองได้ · engineer ที่ต้องเห็นหน้าเพิ่มจากบริษัท ให้เปิดรายคนที่แท็บผู้ใช้
         </p>
-        <PageToggleTable v-model="draft.pages" :pages="pages" unset-label="ตาม role" :disabled="busy" />
+        <PageToggleTable
+          v-model="draft.pages" :pages="pages" :unset-label="draft.seesAll ? 'ตาม role' : 'ไม่ตั้ง (ปิด)'" :disabled="busy"
+        />
 
         <div v-if="error" role="alert" class="alert alert-error text-sm">{{ error }}</div>
         <div class="flex justify-end gap-2">
@@ -188,7 +192,7 @@ async function toggleActive(c: PermissionCompany) {
             <span v-if="c.seesAll" class="badge badge-info badge-sm whitespace-nowrap">ผู้คุมงาน</span>
             <span v-if="!c.isActive" class="badge badge-sm whitespace-nowrap">ปิดใช้งาน</span>
           </p>
-          <p class="text-xs text-base-content/60">{{ summarize(c.pages) }}</p>
+          <p class="text-xs text-base-content/60">{{ summarize(c) }}</p>
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="edit(c)">แก้ไข</button>

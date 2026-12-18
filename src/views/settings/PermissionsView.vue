@@ -18,7 +18,8 @@ import {
  * สิทธิ์รายหน้า (Permission Manager) — dev เท่านั้น
  *
  * ชั้นนี้ "ปิด" ได้อย่างเดียว เปิดได้ไม่เกินเพดาน role · สิทธิ์แก้ข้อมูลยังเป็นของ role + จังหวัด
- * ลำดับตัดสิน: dev → เพดาน role → ตั้งรายคน → กลุ่ม → บริษัท → ตาม role (เหมือน BE src/auth/pages.ts)
+ * ลำดับตัดสิน: dev → เพดาน role → ตั้งรายคน → กลุ่ม → บริษัท → ค่าเริ่มต้น (เหมือน BE src/auth/pages.ts)
+ * ค่าเริ่มต้น: บริษัทผู้คุมงาน = ตาม role · บริษัทอื่นและคนไม่มีบริษัท = ปิด (ผู้ใช้ตัดสิน 2026-12-18)
  * บริษัท (เพิ่ม 2026-12-01) = ตั้งทีละบริษัทแทนไล่ตั้งทีละคน · engineer ที่ต้องเห็นเพิ่มเปิดรายคน
  *
  * พรีวิว "ผลจริง" ในตัวปรับรายคนคำนวณฝั่งหน้าจอระหว่างกด หลังบันทึกโหลดผลจาก BE มาทับเสมอ
@@ -71,7 +72,7 @@ function summarize(map: PageMap): string {
   const v = Object.values(map)
   const off = v.filter((x) => !x).length
   const on = v.filter((x) => x).length
-  if (!off && !on) return 'ไม่ได้ตั้งค่า (ทุกหน้าตาม role)'
+  if (!off && !on) return 'ไม่ได้ตั้งค่า (ทุกหน้าตามบริษัท)'
   return [off ? `ปิด ${off} หน้า` : '', on ? `เปิด ${on} หน้า` : ''].filter(Boolean).join(' · ')
 }
 
@@ -119,7 +120,7 @@ async function removeGroup(g: PermissionGroup) {
   groupBusy.value = true
   try {
     await deletePermissionGroup(g.id)
-    flash(`ลบกลุ่ม "${g.name}" แล้ว${g.memberCount ? ` — สมาชิก ${g.memberCount} คนกลับไปใช้สิทธิ์ตาม role` : ''}`)
+    flash(`ลบกลุ่ม "${g.name}" แล้ว${g.memberCount ? ` — สมาชิก ${g.memberCount} คนกลับไปใช้สิทธิ์ตามบริษัท` : ''}`)
     confirmDeleteId.value = null
     if (groupDraft.value?.id === g.id) groupDraft.value = null
     await loadAll()
@@ -178,7 +179,7 @@ const draftEffective = computed(() => {
   const u = users.value.find((x) => x.id === editingUserId.value)
   if (!u) return {}
   const g = groups.value.find((x) => x.id === userDraft.value.groupId)?.pages ?? {}
-  const co = companies.value.find((x) => x.id === userDraft.value.companyId)?.pages ?? {}
+  const co = companies.value.find((x) => x.id === userDraft.value.companyId) ?? null
   return Object.fromEntries(pages.value.map((p) => [p.key, decidePage(u.role, p, g, userDraft.value.overrides, co)]))
 })
 
@@ -251,7 +252,7 @@ async function saveUser(u: PermissionUser) {
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-sm text-base-content/70">
           กลุ่ม = หน้าที่งานในบริษัท (เช่น Online Manager) ชนะค่าของบริษัท · เอาผู้ใช้เข้ากลุ่มที่แท็บผู้ใช้ ·
-          หน้าที่กลุ่มไม่ได้ตั้ง = ใช้ค่าของบริษัท แล้วค่อยตาม role
+          หน้าที่กลุ่มไม่ได้ตั้ง = ใช้ค่าของบริษัท
         </p>
         <button v-if="!groupDraft" type="button" class="btn btn-primary btn-sm" @click="newGroup">+ สร้างกลุ่ม</button>
       </div>
@@ -273,7 +274,7 @@ async function saveUser(u: PermissionUser) {
           <p class="text-xs text-base-content/60">
             "เปิด" ไม่ทำให้ใครเข้าหน้าที่เกิน role ของตัวเองได้ — เช่น เปิด OLT Bot ให้กลุ่ม สมาชิกที่เป็น viewer ก็ยังเข้าไม่ได้
           </p>
-          <PageToggleTable v-model="groupDraft.pages" :pages="pages" unset-label="ตาม role" :disabled="groupBusy" />
+          <PageToggleTable v-model="groupDraft.pages" :pages="pages" unset-label="ตามบริษัท" :disabled="groupBusy" />
           <div v-if="groupError" role="alert" class="alert alert-error text-sm">{{ groupError }}</div>
           <div class="flex justify-end gap-2">
             <button type="button" class="btn btn-ghost btn-sm" :disabled="groupBusy" @click="groupDraft = null">ยกเลิก</button>
@@ -283,7 +284,7 @@ async function saveUser(u: PermissionUser) {
       </div>
 
       <div v-if="!groups.length && !groupDraft" class="card border border-base-300 bg-base-100">
-        <div class="card-body text-sm text-base-content/70">ยังไม่มีกลุ่ม — ทุกคนเข้าหน้าได้ตาม role</div>
+        <div class="card-body text-sm text-base-content/70">ยังไม่มีกลุ่ม — ทุกคนเข้าหน้าได้ตามบริษัท</div>
       </div>
 
       <div v-for="g in groups" :key="g.id" class="card border border-base-300 bg-base-100">
@@ -297,7 +298,7 @@ async function saveUser(u: PermissionUser) {
             <button type="button" class="btn btn-ghost btn-sm" :disabled="groupBusy" @click="editGroup(g)">แก้ไข</button>
             <template v-if="confirmDeleteId === g.id">
               <span class="self-center text-xs text-error">
-                {{ g.memberCount ? `สมาชิก ${g.memberCount} คนจะกลับไปใช้สิทธิ์ตาม role` : 'ยืนยันลบ?' }}
+                {{ g.memberCount ? `สมาชิก ${g.memberCount} คนจะกลับไปใช้สิทธิ์ตามบริษัท` : 'ยืนยันลบ?' }}
               </span>
               <button type="button" class="btn btn-error btn-sm" :disabled="groupBusy" @click="removeGroup(g)">ลบเลย</button>
               <button type="button" class="btn btn-ghost btn-sm" :disabled="groupBusy" @click="confirmDeleteId = null">ไม่ลบ</button>

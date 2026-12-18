@@ -13,7 +13,7 @@ import type { PageMap } from '@/services/permissions.api'
 const props = defineProps<{
   pages: PageDef[]
   modelValue: PageMap
-  /** ป้ายของตัวเลือก "ไม่ตั้ง" — กลุ่ม = "ตาม role" · รายคน = "ตามกลุ่ม" */
+  /** ป้ายของตัวเลือก "ไม่ตั้ง" — บริษัทผู้คุมงาน "ตาม role" · บริษัทอื่น "ไม่ตั้ง (ปิด)" · กลุ่ม "ตามบริษัท" */
   unsetLabel: string
   role?: Role
   effective?: Record<string, { allow: boolean; source: PageSource }>

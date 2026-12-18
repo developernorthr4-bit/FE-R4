@@ -22,8 +22,9 @@ export type AdminUser = {
   manageable: boolean
 }
 
+/** companyScope = รหัสบริษัทเมื่อเห็นเฉพาะบริษัทตัวเอง · null = เห็นทุกบริษัท · undefined = BE รุ่นก่อน */
 export async function listUsers(status?: UserStatus | 'all') {
-  const res = await api.get<{ users: AdminUser[]; assignableRoles: Role[] }>(
+  const res = await api.get<{ users: AdminUser[]; assignableRoles: Role[]; companyScope?: string | null }>(
     '/users', { params: status && status !== 'all' ? { status } : {} },
   )
   return res.data

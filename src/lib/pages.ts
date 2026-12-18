@@ -48,21 +48,22 @@ export function canPage(
 /**
  * ตัวตัดสินแบบเดียวกับ decidePage ของ BE — ใช้พรีวิวในหน้าตั้งค่าระหว่างกด ก่อนบันทึก
  * หลังบันทึกหน้าจอโหลดผลจริงจาก BE มาทับเสมอ ถ้าสองฝั่งไม่ตรงกัน ของ BE ชนะ
- * ลำดับ: dev → เพดาน role → รายคน → กลุ่ม → บริษัท → ตาม role/optIn
+ * ลำดับ: dev → เพดาน role → รายคน → กลุ่ม → บริษัท → ค่าเริ่มต้น
+ * ค่าเริ่มต้นของหน้าที่ไม่ได้ตั้ง: บริษัทผู้คุมงาน (seesAll) = ตาม role ยกเว้น optIn · บริษัทอื่น/ไม่มีบริษัท = ปิด
  */
 export function decidePage(
   role: Role,
   page: PageDef,
   group: Record<string, boolean>,
   overrides: Record<string, boolean>,
-  company: Record<string, boolean> = {},
+  company: { pages: Record<string, boolean>; seesAll: boolean } | null,
 ): { allow: boolean; source: PageSource } {
   if (role === 'dev') return { allow: true, source: 'dev' }
   if (ROLE_LEVEL[role] < ROLE_LEVEL[page.minRole]) return { allow: false, source: 'ceiling' }
   if (page.key in overrides) return { allow: overrides[page.key]!, source: 'override' }
   if (page.key in group) return { allow: group[page.key]!, source: 'group' }
-  if (page.key in company) return { allow: company[page.key]!, source: 'company' }
-  if (page.optIn) return { allow: false, source: 'opt_in' }
+  if (company && page.key in company.pages) return { allow: company.pages[page.key]!, source: 'company' }
+  if (!company?.seesAll || page.optIn) return { allow: false, source: 'opt_in' }
   return { allow: true, source: 'role' }
 }
 
