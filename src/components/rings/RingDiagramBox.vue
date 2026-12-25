@@ -4,6 +4,7 @@ import { ASSET_STATUS_LABEL, type AssetStatus } from '@/lib/assets'
 import type { DiagramBox } from '@/lib/ring-diagram'
 import { NODE_LEVEL } from '@/lib/rings'
 import { SITE_GRADE_BADGE, SITE_STATUS_LABEL, type SiteStatus } from '@/lib/sites'
+import { compareSummary, fmtAverage, isHigh, type TicketCompare } from '@/lib/ticket-compare'
 import type { RingStation } from '@/services/rings.api'
 import type { SiteTicketCount } from '@/services/tickets.api'
 
@@ -16,7 +17,7 @@ const props = defineProps<{
   /** BE ตัวเก่าไม่ส่งมา — ไม่มีก็ไม่แสดงบรรทัด OLT/แบต */
   station?: RingStation
   /** undefined = ไม่แสดงป้าย Ticket (ไม่มีสิทธิ์หรือยังโหลดไม่เสร็จ) · null = ไม่มี Ticket ในช่วงนี้ */
-  ticket?: SiteTicketCount | null
+  ticket?: (SiteTicketCount & { compare?: TicketCompare }) | null
   months?: number
   selected: boolean
 }>()
@@ -71,7 +72,24 @@ const ticketTitle = computed(() => {
   const t = props.ticket
   if (t === undefined) return ''
   const n = t?.n ?? 0
+  const c = t?.compare
   return `Ticket ${props.months ?? ''} เดือน: ${n} ใบ${t?.slaOver ? ` · เกิน SLA ${t.slaOver}` : ''}`
+    + (c ? `\nเฉลี่ยสถานีแบบเดียวกัน ${fmtAverage(c.total.average)} ใบ · ${compareSummary(c)}` : '')
+})
+const ticketClass = computed(() => {
+  if (!props.ticket?.n) return 'badge-ghost opacity-70'
+  const level = props.ticket.compare?.total.level
+  return level === 'very_high' ? 'badge-error' : level === 'high' ? 'badge-warning' : 'badge-primary'
+})
+const ticketRatio = computed(() => {
+  const ratio = props.ticket?.compare?.total.ratio
+  return ratio === null || ratio === undefined ? '' : ` · ${fmtAverage(ratio)}×`
+})
+/** งานที่สูงกว่าค่าเฉลี่ยของสถานีแบบเดียวกัน */
+const highCauses = computed(() => {
+  const c = props.ticket?.compare
+  if (!c) return []
+  return [{ label: 'ไฟฟ้า', item: c.power }, { label: 'Fiber', item: c.fiber }].filter((x) => isHigh(x.item))
 })
 
 const nodesText = computed(() => {
@@ -140,9 +158,15 @@ const frame = computed(() => {
       <span
         v-if="ticket !== undefined"
         class="badge badge-xs"
-        :class="ticket?.n ? 'badge-primary' : 'badge-ghost opacity-70'"
+        :class="ticketClass"
         :title="ticketTitle"
-      >Ticket {{ ticket?.n ?? 0 }}</span>
+      >Ticket {{ ticket?.n ?? 0 }}{{ ticketRatio }}</span>
+      <span
+        v-for="x in highCauses" :key="x.label"
+        class="badge badge-outline badge-xs"
+        :class="x.item.level === 'very_high' ? 'badge-error' : 'badge-warning'"
+        :title="`${x.label} ${x.item.count} ใบ · เฉลี่ย ${fmtAverage(x.item.average)} ใบ`"
+      >{{ x.label }} {{ x.item.level === 'very_high' ? 'สูงมาก' : 'สูง' }}</span>
     </div>
   </button>
 </template>

@@ -6,8 +6,12 @@ import { formatDate, todayLocal } from '@/lib/format'
 import { buildRingDiagram, type DiagramBox, type MemberBox } from '@/lib/ring-diagram'
 import { NODE_LEVEL, TOPO_LABEL } from '@/lib/rings'
 import { SITE_GRADE_BADGE } from '@/lib/sites'
+import {
+  COMPARE_BADGE, COMPARE_CRITERIA, COMPARE_LABEL, compareSummary, compareTickets, fmtAverage, sumCounts,
+  type TicketCompare, type TicketCounts,
+} from '@/lib/ticket-compare'
 import type { RingDetail, RingLink, RingMember, RingStation, RingUplink } from '@/services/rings.api'
-import { getSitesTicketCounts, type SiteTicketCount } from '@/services/tickets.api'
+import { getSitesTicketCounts, type SiteAverage, type SiteTicketCount } from '@/services/tickets.api'
 import { useAuthStore } from '@/stores/auth'
 import RingDiagram from './RingDiagram.vue'
 import RingDiagramBox from './RingDiagramBox.vue'
@@ -56,7 +60,11 @@ const siteIdOf = (box: DiagramBox) => (box.type === 'member' ? box.member.siteId
 const siteIds = computed(() => [...new Set(allBoxes.value.map(siteIdOf).filter((id): id is string => !!id))])
 
 /* ---------- Ticket ---------- */
-const tickets = ref<Map<string, SiteTicketCount> | null>(null)
+const tickets = ref<Map<string, SiteTicketCount & { compare?: TicketCompare }> | null>(null)
+/** ค่าเฉลี่ยที่ใช้เทียบของแต่ละสถานี (ตามที่มี/ไม่มี OLT) — null = BE ตัวเก่าหรือคำนวณไม่ได้ */
+const averageOf = ref<((siteId: string) => SiteAverage | null) | null>(null)
+const countsOf = (s: SiteTicketCount | undefined): TicketCounts =>
+  ({ n: s?.n ?? 0, power: s?.power ?? 0, fiber: s?.fiber ?? 0 })
 const ticketError = ref<string | null>(null)
 let ticketSeq = 0
 
@@ -70,7 +78,16 @@ async function loadTickets() {
   try {
     const res = await getSitesTicketCounts(siteIds.value, months.value)
     if (seq !== ticketSeq) return
-    tickets.value = new Map(res.sites.map((s) => [s.siteId, s]))
+    const { averages, oltSiteIds } = res
+    const withOlt = new Set(oltSiteIds)
+    const average = averages && oltSiteIds
+      ? (id: string) => (withOlt.has(id) ? averages.olt : averages.noOlt)
+      : null
+    averageOf.value = average
+    tickets.value = new Map(res.sites.map((s) => {
+      const avg = average?.(s.siteId)
+      return [s.siteId, avg ? { ...s, compare: compareTickets(countsOf(s), avg) } : s]
+    }))
   } catch (err) {
     if (seq !== ticketSeq) return
     tickets.value = null
@@ -95,6 +112,27 @@ const ticketTotal = computed(() => {
     slaOver += map.get(id)?.slaOver ?? 0
   }
   return { n, slaOver }
+})
+
+/**
+ * ทั้งวงเทียบกับยอดที่ควรเป็น = ผลบวกค่าเฉลี่ยตามชนิดของแต่ละสถานีในวง
+ * (ขอบเขตเดียวกับ ticketTotal — ไม่รวมสถานีโหนดปลายสาย)
+ */
+const ringCompare = computed(() => {
+  const map = tickets.value
+  const average = averageOf.value
+  if (!map || !average || !memberSiteIds.value.length) return null
+  const expected = memberSiteIds.value.map(average)
+  if (!expected.every((a): a is SiteAverage => a !== null)) return null
+  return compareTickets(sumCounts(memberSiteIds.value.map((id) => countsOf(map.get(id)))), sumCounts(expected))
+})
+const ringCompareRows = computed(() => {
+  const c = ringCompare.value
+  return c ? [
+    { label: 'รวม', item: c.total },
+    { label: 'ไฟฟ้า', item: c.power },
+    { label: 'Fiber', item: c.fiber },
+  ] : []
 })
 
 /* ---------- สถานีที่เลือก ---------- */
@@ -188,6 +226,18 @@ const batteryText = (list: RingStation['batteries']) =>
               <span v-else class="opacity-60">กำลังนับ Ticket…</span>
             </template>
           </p>
+          <p
+            v-if="showTickets && ringCompare" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+            :title="`ค่าเฉลี่ย = ผลบวกค่าเฉลี่ยของสถานีแบบเดียวกัน (มี/ไม่มี OLT ทั้งภาค) ตามจำนวนสถานีในวง\n${COMPARE_CRITERIA}`"
+          >
+            <span class="font-medium">{{ compareSummary(ringCompare, 'ค่าเฉลี่ย') }}</span>
+            <span v-for="r in ringCompareRows" :key="r.label" class="flex items-center gap-1">
+              {{ r.label }} {{ r.item.count.toLocaleString() }} ใบ (เฉลี่ย {{ fmtAverage(r.item.average) }})
+              <span class="badge badge-xs" :class="COMPARE_BADGE[r.item.level]">
+                {{ r.item.ratio === null ? '' : `${fmtAverage(r.item.ratio)}× ` }}{{ COMPARE_LABEL[r.item.level] }}
+              </span>
+            </span>
+          </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -265,6 +315,9 @@ const batteryText = (list: RingStation['batteries']) =>
             <span>↑ = ขึ้นโหนดชั้นบน</span>
             <span v-if="model.loopCount">↔ = มีเส้นต่อเพิ่ม (เส้นวน)</span>
           </div>
+          <p v-if="showTickets && averageOf" class="text-[11px] opacity-70">
+            × = กี่เท่าของค่าเฉลี่ยสถานีแบบเดียวกัน (มี/ไม่มี OLT) ทั้งภาค · {{ COMPARE_CRITERIA }}
+          </p>
           <p v-if="model.computedOrder" class="text-[11px] opacity-60">
             กลุ่มรากไม้ไม่มีเลข hop ในฐาน — เส้นหลักคือเส้นทางระหว่างจุดขึ้นโหนดสองจุดที่ห่างกันที่สุด
             และนับ hop ตามเส้นนั้น · ทิศลูกศรเป็นลำดับการอ่าน ไม่ใช่ทิศที่สัญญาณวิ่งจริง

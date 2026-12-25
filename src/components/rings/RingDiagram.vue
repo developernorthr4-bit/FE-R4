@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { DiagramBox, MemberBox, RingDiagramModel } from '@/lib/ring-diagram'
 import type { RingStation } from '@/services/rings.api'
+import type { TicketCompare } from '@/lib/ticket-compare'
 import type { SiteTicketCount } from '@/services/tickets.api'
 import RingDiagramBox from './RingDiagramBox.vue'
 
@@ -17,7 +18,7 @@ const props = defineProps<{
   model: RingDiagramModel
   stations: Record<string, RingStation>
   /** null = ไม่แสดง Ticket · Map = จำนวนต่อ siteId (ไม่มีในแผนที่ = 0 ใบ) */
-  tickets: Map<string, SiteTicketCount> | null
+  tickets: Map<string, SiteTicketCount & { compare?: TicketCompare }> | null
   months: number
   selectedSiteId: string | null
 }>()
@@ -61,7 +62,7 @@ const stationOf = (box: DiagramBox) => {
   const id = siteIdOf(box)
   return id ? props.stations[id] : undefined
 }
-const ticketOf = (box: DiagramBox): SiteTicketCount | null | undefined => {
+const ticketOf = (box: DiagramBox): (SiteTicketCount & { compare?: TicketCompare }) | null | undefined => {
   const id = siteIdOf(box)
   if (!props.tickets || !id) return undefined
   return props.tickets.get(id) ?? null

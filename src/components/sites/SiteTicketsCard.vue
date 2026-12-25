@@ -3,6 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { errorMessage } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
 import {
+  COMPARE_BADGE, COMPARE_CRITERIA, COMPARE_LABEL, compareSummary, compareTickets, fmtAverage, fmtRatio, MIN_EXCESS,
+} from '@/lib/ticket-compare'
+import {
   fmtDowntime, getSiteTickets, LEVEL_BADGE, LEVEL_LABEL, LINK_LEVELS, linkCode, loadTicketLookups, lookupMap,
   type SiteTickets, type TicketLookups,
 } from '@/services/tickets.api'
@@ -66,6 +69,27 @@ const monthBars = computed(() => {
 })
 const maxMonth = computed(() => Math.max(1, ...monthBars.value.map((m) => m.n)))
 const causeMax = computed(() => Math.max(1, ...(data.value?.byCause ?? []).map((c) => c.n)))
+
+/** ค่าเฉลี่ยของสถานีแบบเดียวกัน — null เมื่อ BE ตัวเก่าไม่ส่งมาหรือคำนวณไม่ได้ */
+const average = computed(() => {
+  const d = data.value
+  if (!d?.averages || d.hasOlt === undefined) return null
+  return d.hasOlt ? d.averages.olt : d.averages.noOlt
+})
+const peerLabel = computed(() => (data.value?.hasOlt ? 'สถานีที่มี OLT' : 'สถานีที่ไม่มี OLT'))
+const compare = computed(() => {
+  const d = data.value
+  if (!d || !average.value) return null
+  return compareTickets({ n: d.total, power: d.power ?? 0, fiber: d.fiber ?? 0 }, average.value)
+})
+const compareRows = computed(() => {
+  const c = compare.value
+  return c ? [
+    { key: 'total', label: 'รวม', item: c.total },
+    { key: 'power', label: 'ไฟฟ้า', item: c.power },
+    { key: 'fiber', label: 'Fiber Optic', item: c.fiber },
+  ] : []
+})
 const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId, ...(props.siteCode ? { siteCode: props.siteCode } : {}) } }))
 </script>
 
@@ -89,7 +113,8 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
       <p v-else-if="loading && !data" class="text-sm opacity-70">กำลังโหลด…</p>
 
       <template v-else-if="data">
-        <p v-if="!data.total" class="text-sm opacity-70">ไม่มี Ticket ในช่วง {{ data.months }} เดือนที่ผ่านมา (ทั้งที่สถานีและ OLT/L1/L2 ใต้สถานีนี้)</p>
+        <p v-if="!data.total" class="text-sm opacity-70">ไม่มี Ticket ในช่วง {{ data.months }} เดือนที่ผ่านมา (ทั้งที่สถานีและ OLT/L1/L2 ใต้สถานีนี้)<template v-if="average">
+          · {{ peerLabel }}เฉลี่ย {{ fmtAverage(average.n) }} ใบ</template></p>
 
         <template v-else>
           <div class="flex flex-wrap items-center gap-2 text-sm">
@@ -97,6 +122,34 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
             <template v-for="l in LINK_LEVELS" :key="l">
               <span v-if="data.byLevel[l]" class="badge badge-sm" :class="LEVEL_BADGE[l]">เกิดที่{{ LEVEL_LABEL[l] }} {{ data.byLevel[l] }}</span>
             </template>
+          </div>
+
+          <!-- เทียบกับค่าเฉลี่ยต่อสถานี -->
+          <div v-if="compare && average" class="rounded-box bg-base-200 p-3">
+            <p class="text-sm font-semibold">{{ compareSummary(compare) }}</p>
+            <p class="text-xs opacity-70" :title="COMPARE_CRITERIA">
+              เทียบกับค่าเฉลี่ยของ{{ peerLabel }} ทั้งภาค {{ average.sites.toLocaleString() }} แห่ง · {{ data.months }} เดือน
+            </p>
+            <div class="overflow-x-auto">
+              <table class="table table-xs mt-1 w-auto">
+                <thead>
+                  <tr><th>งาน</th><th class="text-right">สถานีนี้</th><th class="text-right">เฉลี่ย</th><th class="text-right">เทียบเฉลี่ย</th><th>ผล</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in compareRows" :key="r.key">
+                    <td>{{ r.label }}</td>
+                    <td class="text-right font-semibold">{{ r.item.count.toLocaleString() }}</td>
+                    <td class="text-right">{{ fmtAverage(r.item.average) }}</td>
+                    <td class="whitespace-nowrap text-right">{{ fmtRatio(r.item) }}</td>
+                    <td class="whitespace-nowrap">
+                      <span class="badge badge-sm" :class="COMPARE_BADGE[r.item.level]">{{ COMPARE_LABEL[r.item.level] }}</span>
+                      <span v-if="r.item.level === 'near' && (r.item.ratio ?? 0) >= 1.5" class="ml-1 opacity-60">เกินไม่ถึง {{ MIN_EXCESS }} ใบ</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-1 text-[11px] opacity-60">{{ COMPARE_CRITERIA }}</p>
           </div>
 
           <div class="grid gap-4 md:grid-cols-2">

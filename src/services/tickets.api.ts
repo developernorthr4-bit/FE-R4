@@ -195,6 +195,11 @@ export async function listTickets(f: TicketFilters): Promise<TicketPage> {
   return res.data
 }
 
+/** ค่าเฉลี่ย Ticket ต่อสถานีทั้งภาค (สถานีที่ไม่มี Ticket นับเป็น 0) */
+export type SiteAverage = { sites: number; n: number; power: number; fiber: number }
+/** แยกสถานีที่มี OLT กับไม่มี — สถานีที่มี OLT นับใบของ OLT/L1/L2 ข้างใต้ด้วยจึงเยอะกว่าโดยธรรมชาติ */
+export type SiteAverages = { olt: SiteAverage | null; noOlt: SiteAverage | null }
+
 export type SiteTickets = {
   months: number
   total: number
@@ -202,6 +207,11 @@ export type SiteTickets = {
   byLevel: Record<LinkLevel, number>
   byCause: { problemGroupId: number | null; n: number }[]
   recent: TicketRow[]
+  /** 4 ช่องนี้ BE ตัวเก่าไม่ส่งมา — ไม่มีก็ไม่แสดงการเทียบ */
+  power?: number
+  fiber?: number
+  hasOlt?: boolean
+  averages?: SiteAverages | null
 }
 
 export async function getSiteTickets(siteId: string, months: number): Promise<SiteTickets> {
@@ -210,14 +220,29 @@ export async function getSiteTickets(siteId: string, months: number): Promise<Si
 }
 
 /** จำนวน Ticket ของสถานีหนึ่งในช่วงที่ขอ — สถานีที่ไม่มี Ticket ไม่อยู่ในผล */
-export type SiteTicketCount = { siteId: string; n: number; slaOver: number; downMin: number }
+export type SiteTicketCount = {
+  siteId: string
+  n: number
+  slaOver: number
+  downMin: number
+  power?: number
+  fiber?: number
+}
+
+/** averages/oltSiteIds — BE ตัวเก่าไม่ส่งมา */
+export type SitesTicketCounts = {
+  months: number
+  sites: SiteTicketCount[]
+  averages?: SiteAverages | null
+  oltSiteIds?: string[]
+}
 
 /** จำนวน Ticket หลายสถานีในคำขอเดียว (แผนภาพวง) — ช่วงเวลาและขอบเขตเดียวกับ getSiteTickets */
 export async function getSitesTicketCounts(
   siteIds: string[],
   months: number,
-): Promise<{ months: number; sites: SiteTicketCount[] }> {
-  const res = await api.get<{ months: number; sites: SiteTicketCount[] }>('/tickets/by-sites', {
+): Promise<SitesTicketCounts> {
+  const res = await api.get<SitesTicketCounts>('/tickets/by-sites', {
     params: { ids: siteIds.join(','), months },
   })
   return res.data
