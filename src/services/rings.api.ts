@@ -85,8 +85,17 @@ export type RingHeader = {
   sourceNode: string | null
 }
 
+/**
+ * สถานีที่ค้น (?site=) เป็นอะไรในวงนี้ — มีเฉพาะตอนค้นด้วยรหัสสถานี
+ * members = สถานีเป็นสมาชิกวง · nodes = สถานีเป็นที่ตั้งโหนดต้นทาง/ปลายทางของวง (เช่น DN-CMI1682-1)
+ */
+export type RingSiteMatch = {
+  members: { siteCode: string; cpeName: string; hopNo: number | null; role: string | null }[]
+  nodes: { nodeCode: string; siteCode: string; kind: 'rn' | 'pn' | 'dn' | 'other' }[]
+}
+
 export type RingPage = {
-  rings: RingHeader[]
+  rings: (RingHeader & { siteMatch?: RingSiteMatch })[]
   total: number
   limit: number
   offset: number
@@ -184,7 +193,12 @@ export type RingWithMembers = RingHeader & {
 }
 
 export type RingListParams = {
+  /** แบบเดิม: รหัสวง หรือรหัสสถานีที่เป็นสมาชิก — หน้าเว็บตอนนี้ใช้ site/ring แทน */
   q?: string
+  /** รหัสสถานี (มีคำนี้อยู่) — รวมวงที่สถานีเป็นโหนดต้นทาง/ปลายทาง */
+  site?: string
+  /** รหัสวง (มีคำนี้อยู่) */
+  ring?: string
   province?: number
   topo?: string
   /** '1' = เอาเฉพาะวงที่ไฟล์ไม่ได้บอกต้นทาง (รายการงานค้าง) */

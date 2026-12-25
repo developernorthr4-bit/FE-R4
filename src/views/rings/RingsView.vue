@@ -4,9 +4,9 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import PageHeader from '@/components/layout/PageHeader.vue'
 import StatTile from '@/components/charts/StatTile.vue'
 import { errorMessage } from '@/lib/api'
-import { RING_TOPOS, TOPO_BADGE, TOPO_LABEL } from '@/lib/rings'
+import { NODE_LEVEL, RING_TOPOS, ROLE_LABEL, TOPO_BADGE, TOPO_LABEL } from '@/lib/rings'
 import { loadProvinces, type Province } from '@/services/provinces.api'
-import { getRingSummary, listRings, type RingPage, type RingSummary } from '@/services/rings.api'
+import { getRingSummary, listRings, type RingPage, type RingSiteMatch, type RingSummary } from '@/services/rings.api'
 import TopologyAddDialog from '@/components/rings/TopologyAddDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -32,7 +32,9 @@ const provinces = ref<Province[]>([])
 const loading = ref(true)
 const error = ref<string | null>(null)
 
-const q = ref('')
+// สองช่องแยกกัน (ผู้ใช้ขอ 2026-12-25) — ช่องสถานีรวมวงที่สถานีเป็นโหนดต้นทาง/ปลายทาง (เช่น CMI1682 = DN 19 วง)
+const siteQ = ref('')
+const ringQ = ref('')
 const province = ref('')
 const topo = ref('')
 const noHead = ref(false)
@@ -43,7 +45,8 @@ async function load() {
   error.value = null
   try {
     page.value = await listRings({
-      q: q.value.trim() || undefined,
+      site: siteQ.value.trim() || undefined,
+      ring: ringQ.value.trim() || undefined,
       province: province.value ? Number(province.value) : undefined,
       topo: topo.value || undefined,
       noHead: noHead.value ? '1' : undefined,
@@ -76,10 +79,18 @@ watch(offset, load)
 watch([province, topo, noHead], reload)
 
 let timer: ReturnType<typeof setTimeout> | undefined
-watch(q, () => {
+watch([siteQ, ringQ], () => {
   clearTimeout(timer)
   timer = setTimeout(reload, 300)
 })
+
+/** คอลัมน์ "สถานีนี้เป็น" โผล่เมื่อค้นด้วยรหัสสถานี (BE ส่ง siteMatch มา) */
+const showSiteMatch = computed(() => !!page.value?.rings.some((r) => r.siteMatch))
+const colCount = computed(() => (showSiteMatch.value ? 8 : 7))
+const memberText = (m: RingSiteMatch['members'][number]) => {
+  const where = m.hopNo !== null ? `Hop ${m.hopNo}` : (m.role ? ROLE_LABEL[m.role] ?? m.role : 'สมาชิก')
+  return `${m.siteCode} สมาชิก · ${where}`
+}
 
 const from = computed(() => (page.value?.total ? offset.value + 1 : 0))
 const to = computed(() => Math.min(offset.value + PAGE_SIZE, page.value?.total ?? 0))
@@ -95,7 +106,7 @@ const topoCount = computed(() => {
   <AppLayout>
     <PageHeader
       title="วงสื่อสัญญาณ"
-      description="สถานีนี้อยู่วงไหน · ใครอยู่ในวงเดียวกัน · ต้นทางของวงคือที่ไหน — ค้นด้วยรหัสวงหรือรหัสสถานีก็ได้"
+      description="สถานีนี้อยู่วงไหน · ใครอยู่ในวงเดียวกัน · ต้นทางของวงคือที่ไหน — ค้นด้วยรหัสสถานี (รวมสถานีที่เป็นโหนดต้นทาง/ปลายทาง) หรือรหัสวง"
     >
       <template #actions>
         <button v-if="canEdit" type="button" class="btn btn-ghost btn-sm" @click="showAdd = true">
@@ -119,13 +130,20 @@ const topoCount = computed(() => {
     </div>
 
     <div class="mb-4 flex flex-wrap items-end gap-3">
-      <label class="form-control">
-        <span class="label-text mb-1 block text-sm">ค้นหา</span>
-        <input v-model="q" type="search" class="input input-bordered input-sm w-64"
-          placeholder="รหัสวง หรือรหัสสถานีในวง">
+      <label class="flex flex-col">
+        <span class="label-text mb-1 block text-sm">รหัสสถานี</span>
+        <input v-model="siteQ" type="search" class="input input-bordered input-sm w-48"
+          placeholder="เช่น CMI1682" data-test="search-site"
+          title="วงที่สถานีนี้เป็นสมาชิก หรือเป็นที่ตั้งโหนดต้นทาง/ปลายทาง (DN/PN/RN)">
       </label>
 
-      <label class="form-control">
+      <label class="flex flex-col">
+        <span class="label-text mb-1 block text-sm">รหัสวง</span>
+        <input v-model="ringQ" type="search" class="input input-bordered input-sm w-48"
+          placeholder="เช่น CMI-A_0166" data-test="search-ring">
+      </label>
+
+      <label class="flex flex-col">
         <span class="label-text mb-1 block text-sm">จังหวัด</span>
         <select v-model="province" class="select select-bordered select-sm w-44">
           <option value="">ทุกจังหวัด</option>
@@ -133,7 +151,7 @@ const topoCount = computed(() => {
         </select>
       </label>
 
-      <label class="form-control">
+      <label class="flex flex-col">
         <span class="label-text mb-1 block text-sm">ชนิดวง</span>
         <select v-model="topo" class="select select-bordered select-sm w-52">
           <option value="">ทุกชนิด</option>
@@ -159,6 +177,7 @@ const topoCount = computed(() => {
           <thead>
             <tr>
               <th>รหัสวง</th>
+              <th v-if="showSiteMatch">สถานีนี้เป็น</th>
               <th>ชนิด</th>
               <th>จังหวัด</th>
               <th class="text-right">สถานี</th>
@@ -169,8 +188,22 @@ const topoCount = computed(() => {
           </thead>
           <tbody>
             <tr v-for="r in page.rings" :key="r.id" class="hover">
-              <td>
+              <td class="whitespace-nowrap">
                 <RouterLink :to="`/rings/${r.id}`" class="link link-hover font-mono">{{ r.ringCode }}</RouterLink>
+              </td>
+              <td v-if="showSiteMatch" class="text-xs" data-test="site-match">
+                <template v-if="r.siteMatch">
+                  <div v-for="m in r.siteMatch.members" :key="`m:${m.cpeName}`" class="whitespace-nowrap">
+                    {{ memberText(m) }}
+                  </div>
+                  <div v-for="n in r.siteMatch.nodes" :key="`n:${n.nodeCode}`" class="flex items-center gap-1 whitespace-nowrap">
+                    <span class="badge badge-xs border-0 text-white" :style="{ background: NODE_LEVEL[n.kind].color }">
+                      {{ n.kind === 'other' ? 'โหนด' : NODE_LEVEL[n.kind].short }}
+                    </span>
+                    <span>{{ n.siteCode }} โหนดต้นทาง/ปลายทาง</span>
+                    <span class="max-w-40 truncate font-mono opacity-60" :title="n.nodeCode">{{ n.nodeCode }}</span>
+                  </div>
+                </template>
               </td>
               <td>
                 <span v-if="r.topoType" class="badge badge-sm" :class="TOPO_BADGE[r.topoType]">
@@ -203,7 +236,7 @@ const topoCount = computed(() => {
             </tr>
 
             <tr v-if="!page.rings.length">
-              <td colspan="7" class="py-6 text-center text-sm opacity-70">ไม่พบวงตามเงื่อนไขนี้</td>
+              <td :colspan="colCount" class="py-6 text-center text-sm opacity-70">ไม่พบวงตามเงื่อนไขนี้</td>
             </tr>
           </tbody>
         </table>
