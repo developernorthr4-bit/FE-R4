@@ -73,9 +73,11 @@ const router = createRouter({
     // ต่างจาก /sites/new ที่ยังต้องเป็น editor เพราะเปิดมาเพื่อ "สร้าง" อย่างเดียว
     { path: '/sites/:id/edit', name: 'site-edit', component: () => import('../views/sites/SiteFormView.vue'), props: true, meta: { requiresAuth: true, page: ['sites', 'sites-manage'], remountOnParams: true } },
 
-    // วงสื่อสัญญาณ — อ่านอย่างเดียว เปิดให้ทุก role เหมือน /sites (BE ไม่มี endpoint เขียนเลย)
+    // วงสื่อสัญญาณ — ดูได้ทุก role เหมือน /sites · การแก้ (เพิ่ม CPE/โหนด · ต่อ/ตัดเส้น) ใช้สิทธิ์ topology.edit
     { path: '/rings', name: 'rings', component: () => import('../views/rings/RingsView.vue'), meta: { requiresAuth: true, page: 'rings' } },
     { path: '/rings/map', name: 'rings-map', component: () => import('../views/rings/RingsMapView.vue'), meta: { requiresAuth: true, page: 'rings' } },
+    // แก้เส้น Topology ด้วยมือ (เฟส 2) — Admin ขึ้นไป · ต้องอยู่ก่อน /rings/:id
+    { path: '/rings/manage', name: 'rings-manage', component: () => import('../views/rings/RingsManageView.vue'), meta: { requiresAuth: true, page: 'rings', action: 'topology.edit' } },
     // ผังโครงข่ายแบบ node — ต้องอยู่ก่อน /rings/:id
     { path: '/rings/graph', name: 'rings-graph', component: () => import('../views/rings/RingsGraphView.vue'), meta: { requiresAuth: true, page: 'rings' } },
     { path: '/rings/:id', name: 'ring-detail', component: () => import('../views/rings/RingDetailView.vue'), meta: { requiresAuth: true, page: 'rings' } },

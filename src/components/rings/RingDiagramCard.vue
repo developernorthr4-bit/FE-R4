@@ -39,6 +39,7 @@ const props = defineProps<{
 
 const auth = useAuthStore()
 const showTickets = computed(() => auth.canPage('tickets'))
+const canEditTopology = computed(() => auth.canDo('topology.edit'))
 
 const MONTH_OPTIONS = [3, 6, 12] as const
 const view = ref<'diagram' | 'table'>('diagram')
@@ -366,6 +367,10 @@ const batteryText = (list: RingStation['batteries']) =>
               </div>
               <div class="flex gap-2">
                 <RouterLink :to="`/sites/${selected.siteId}/edit`" class="btn btn-ghost btn-xs">เปิดหน้าสถานี →</RouterLink>
+                <RouterLink
+                  v-if="canEditTopology && selected.cpes.length" :to="{ path: '/rings/manage', query: { site: selected.siteId } }"
+                  class="btn btn-ghost btn-xs"
+                >จัดการการเชื่อมต่อ</RouterLink>
                 <button type="button" class="btn btn-ghost btn-xs" @click="selectedSiteId = null">ปิด ✕</button>
               </div>
             </div>

@@ -15,6 +15,7 @@ import {
 } from '@/lib/topo-layout'
 import { loadProvinces, type Province } from '@/services/provinces.api'
 import { getTopologyGraph } from '@/services/rings.api'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * ผังโครงข่ายแบบ node (ไม่ใช้พิกัด) — ผู้ใช้ขอ 2026-12-10 เพราะแผนที่รวม /rings/map มองโครงสร้างยาก
@@ -39,6 +40,8 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 
 const panelOpen = ref(true)
+/** ปุ่มไปหน้าแก้เส้น (เฟส 2) ในแผงรายละเอียดของ CPE */
+const canEditTopology = computed(() => useAuthStore().canDo('topology.edit'))
 const showLeaf = ref(true)
 const search = ref('')
 
@@ -864,6 +867,12 @@ onBeforeUnmount(() => {
               <dt class="opacity-60">เส้นที่ต่อ</dt>
               <dd>{{ graph.adj[selectedNode.index]!.length }}</dd>
             </dl>
+
+            <RouterLink
+              v-if="canEditTopology && selectedNode.kind === 'cpe' && G.siteIdOf(graph, selectedNode)"
+              :to="{ path: '/rings/manage', query: { site: G.siteIdOf(graph, selectedNode) } }"
+              class="btn btn-outline btn-xs w-fit"
+            >จัดการการเชื่อมต่อ →</RouterLink>
 
             <div v-if="selectedNode.kind !== 'up'" class="text-xs">
               <p class="font-medium">ทางขึ้น (ไฮไลต์สีน้ำเงิน)</p>

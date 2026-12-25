@@ -359,3 +359,112 @@ export async function renameRing(id: string, ringCode: string, reason: string) {
     `/rings/topology/rings/${id}`, { ringCode, reason })
   return res.data.ring
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// แก้เส้นด้วยมือ (เฟส 2 · หน้า /rings/manage) — BE routes/topology-links.ts
+// บันทึกเป็นชุด: ดูผลก่อน → บันทึกทั้งชุดใน transaction เดียว → ยกเลิกได้ทั้งชุด
+// วงคำนวณใหม่ทันทีด้วยกติกาเดียวกับตอนนำเข้า SVG
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type LinkEnd = { kind: 'cpe'; id: string } | { kind: 'node'; id: number }
+export type LinkOp = { action: 'add_link' | 'remove_link'; a: LinkEnd; b: LinkEnd }
+
+/** ปลายอีกด้านของเส้น — other = อุปกรณ์ที่ไม่มีตาราง (AG/Clock) แก้จากหน้านี้ไม่ได้ */
+export type SiteLinkOther =
+  | { kind: 'cpe'; id: string; name: string; siteId: string | null; siteCode: string | null; ringId: string | null; ringCode: string | null }
+  | { kind: 'node'; id: number; name: string; level: string; siteCode: string | null }
+  | { kind: 'other'; name: string }
+
+export type SiteLink = {
+  linkId: number | null
+  editId: number | null
+  /** ต่อด้วยมือ (ไม่ได้มาจาก SVG) */
+  manual: boolean
+  other: SiteLinkOther
+}
+
+export type SiteLinkCpe = {
+  id: string
+  cpeName: string
+  status: string
+  ring: { id: string; code: string; topoType: string | null } | null
+  links: SiteLink[]
+}
+
+export type SiteLinks = {
+  site: { id: string; siteCode: string; provinceName: string | null }
+  cpes: SiteLinkCpe[]
+}
+
+export type LinkTargetCpe = {
+  id: string; cpeName: string; siteId: string; siteCode: string; ringId: string | null; ringCode: string | null
+}
+export type LinkTargetNode = { id: number; nodeCode: string; level: string; siteCode: string | null }
+
+export type LinkPreviewMember = {
+  deviceId: string; cpeName: string; siteId: string | null; siteCode: string | null; hopNo: number | null; role: string | null
+}
+export type LinkPreviewRing = {
+  /** null = วงใหม่ที่ยังไม่มีในฐาน */
+  id: string | null
+  code: string
+  status: 'changed' | 'new' | 'reopened' | 'closed'
+  topoType: string | null
+  previousTopoType: string | null
+  hasUplink: boolean
+  notes: string[]
+  before: LinkPreviewMember[]
+  after: LinkPreviewMember[]
+}
+export type LinkPreview = {
+  ops: { action: LinkOp['action']; a: LinkEnd & { name: string; siteCode: string | null }; b: LinkEnd & { name: string; siteCode: string | null } }[]
+  rings: LinkPreviewRing[]
+  /** วงที่ถูกคิดใหม่แต่ผลเหมือนเดิม */
+  unchanged: number
+  affectedDevices: number
+  warnings: string[]
+}
+
+export type LinkBatch = {
+  batchId: string
+  createdAt: string
+  createdBy: string | null
+  reason: string
+  revertedAt: string | null
+  revertedBy: string | null
+  canRevert: boolean
+  /** ชุดที่ใหม่กว่าซึ่งแก้คู่เดียวกัน — ต้องยกเลิกก่อน */
+  blockedBy: string[]
+  items: { id: number; action: LinkOp['action']; aName: string | null; bName: string | null; aSite: string | null; bSite: string | null }[]
+}
+
+export async function getSiteLinks(siteId: string): Promise<SiteLinks> {
+  const res = await api.get<SiteLinks>('/rings/topology/site-links', { params: { siteId } })
+  return res.data
+}
+
+export async function searchLinkTargets(q: string): Promise<{ cpes: LinkTargetCpe[]; nodes: LinkTargetNode[] }> {
+  const res = await api.get<{ cpes: LinkTargetCpe[]; nodes: LinkTargetNode[] }>('/rings/topology/targets', { params: { q } })
+  return res.data
+}
+
+/** ไม่เขียนฐาน — รายการผิด (เส้นไม่มี/มีอยู่แล้ว) ได้ 400 พร้อม errors[{ index, message }] */
+export async function previewLinkEdits(ops: LinkOp[]): Promise<LinkPreview> {
+  const res = await api.post<LinkPreview>('/rings/topology/links/preview', { ops })
+  return res.data
+}
+
+export async function saveLinkEdits(ops: LinkOp[], reason: string): Promise<LinkPreview & { batchId: string }> {
+  const res = await api.post<LinkPreview & { batchId: string }>('/rings/topology/links', { ops, reason })
+  return res.data
+}
+
+export async function listLinkBatches(params: { siteId?: string; limit?: number } = {}): Promise<LinkBatch[]> {
+  const res = await api.get<{ batches: LinkBatch[] }>('/rings/topology/link-batches', { params })
+  return res.data.batches
+}
+
+export async function revertLinkBatch(batchId: string): Promise<LinkPreview> {
+  const res = await api.post<LinkPreview>(`/rings/topology/link-batches/${batchId}/revert`)
+  return res.data
+}
