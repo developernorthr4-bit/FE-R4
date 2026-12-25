@@ -59,7 +59,8 @@ const slaOver = ref<'' | '1' | '0'>('')
 const affect = ref<'' | Affect>('')
 /** เลือกได้หลายระดับ — ต้อง reassign อาเรย์ใหม่ทุกครั้ง ไม่ push ทับ ไม่งั้น watch ไม่ยิง */
 const severity = ref<string[]>([])
-const link = ref<'' | LinkLevel>('')
+/** ?link=site มาจากปุ่ม "ดูทั้งหมด" ของการ์ดสถานีที่เลือกนับเฉพาะตัวสถานี */
+const link = ref<'' | LinkLevel>(LINK_LEVELS.find((l) => l === route.query.link) ?? '')
 const site = ref(typeof route.query.site === 'string' ? route.query.site : '')
 const siteLabel = ref(typeof route.query.siteCode === 'string' ? route.query.siteCode : '')
 const offset = ref(0)

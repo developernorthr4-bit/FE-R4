@@ -11,7 +11,9 @@ import {
   type TicketCompare, type TicketCounts,
 } from '@/lib/ticket-compare'
 import type { RingDetail, RingLink, RingMember, RingStation, RingUplink } from '@/services/rings.api'
-import { getSitesTicketCounts, type SiteAverage, type SiteTicketCount } from '@/services/tickets.api'
+import {
+  getSitesTicketCounts, TICKET_SCOPE_LABEL, TICKET_SCOPES, type SiteAverage, type SiteTicketCount, type TicketScope,
+} from '@/services/tickets.api'
 import { useAuthStore } from '@/stores/auth'
 import RingDiagram from './RingDiagram.vue'
 import RingDiagramBox from './RingDiagramBox.vue'
@@ -41,6 +43,9 @@ const showTickets = computed(() => auth.canPage('tickets'))
 const MONTH_OPTIONS = [3, 6, 12] as const
 const view = ref<'diagram' | 'table'>('diagram')
 const months = ref<number>(6)
+const scope = ref<TicketScope>('all')
+/** ขอบเขตของตัวเลขที่แสดงอยู่ — undefined = BE ตัวเก่าที่ไม่รู้จักตัวกรองนี้ (ซ่อนตัวเลือก) */
+const loadedScope = ref<TicketScope>()
 const selectedSiteId = ref<string | null>(null)
 
 const model = computed(() => buildRingDiagram({
@@ -76,7 +81,7 @@ async function loadTickets() {
     return
   }
   try {
-    const res = await getSitesTicketCounts(siteIds.value, months.value)
+    const res = await getSitesTicketCounts(siteIds.value, months.value, scope.value)
     if (seq !== ticketSeq) return
     const { averages, oltSiteIds } = res
     const withOlt = new Set(oltSiteIds)
@@ -84,6 +89,7 @@ async function loadTickets() {
       ? (id: string) => (withOlt.has(id) ? averages.olt : averages.noOlt)
       : null
     averageOf.value = average
+    loadedScope.value = res.scope
     tickets.value = new Map(res.sites.map((s) => {
       const avg = average?.(s.siteId)
       return [s.siteId, avg ? { ...s, compare: compareTickets(countsOf(s), avg) } : s]
@@ -94,7 +100,7 @@ async function loadTickets() {
     ticketError.value = errorMessage(err, 'โหลดจำนวน Ticket ไม่สำเร็จ')
   }
 }
-watch([() => siteIds.value.join(','), months, showTickets], loadTickets, { immediate: true })
+watch([() => siteIds.value.join(','), months, scope, showTickets], loadTickets, { immediate: true })
 
 /**
  * ยอดรวมบนหัวการ์ดนับเฉพาะสถานีที่เป็นสมาชิกวง — สถานีโหนดต้นทาง/ปลายทางเป็นสถานีหลัก (DN/PN)
@@ -218,7 +224,7 @@ const batteryText = (list: RingStation['batteries']) =>
                 v-if="ticketTotal" class="font-medium"
                 title="นับเฉพาะสถานีที่อยู่ในวง — สถานีโหนดต้นทาง/ปลายทางมีป้ายบนกล่องของตัวเองแต่ไม่รวมในยอดนี้"
               >
-                Ticket ย้อนหลัง {{ months }} เดือน · สถานีในวง {{ memberSiteIds.length }} แห่ง
+                Ticket ย้อนหลัง {{ months }} เดือน<template v-if="loadedScope"> (นับ{{ TICKET_SCOPE_LABEL[loadedScope] }})</template> · สถานีในวง {{ memberSiteIds.length }} แห่ง
                 รวม {{ ticketTotal.n.toLocaleString() }} ใบ
                 <template v-if="ticketTotal.slaOver"> · เกิน SLA {{ ticketTotal.slaOver.toLocaleString() }}</template>
               </span>
@@ -237,6 +243,9 @@ const batteryText = (list: RingStation['batteries']) =>
                 {{ r.item.ratio === null ? '' : `${fmtAverage(r.item.ratio)}× ` }}{{ COMPARE_LABEL[r.item.level] }}
               </span>
             </span>
+            <span class="basis-full text-[11px] opacity-60">
+              ค่าเฉลี่ยของวง = ผลบวกค่าเฉลี่ยของแต่ละสถานีในวง ตามกลุ่มมี/ไม่มี OLT ทั้งภาค (กดกล่องสถานีเพื่อดูวิธีคำนวณ)
+            </span>
           </p>
         </div>
 
@@ -253,6 +262,12 @@ const batteryText = (list: RingStation['batteries']) =>
               @click="view = 'table'"
             >ตาราง</button>
           </div>
+          <select
+            v-if="showTickets && view === 'diagram' && loadedScope" v-model="scope"
+            class="select select-bordered select-sm w-auto" aria-label="ขอบเขตการนับ Ticket"
+          >
+            <option v-for="s in TICKET_SCOPES" :key="s" :value="s">นับ{{ TICKET_SCOPE_LABEL[s] }}</option>
+          </select>
           <select
             v-if="showTickets && view === 'diagram'" v-model.number="months"
             class="select select-bordered select-sm w-auto" aria-label="ช่วงของ Ticket"
@@ -375,10 +390,11 @@ const batteryText = (list: RingStation['batteries']) =>
             <div class="mt-3">
               <SiteTicketsCard
                 v-if="showTickets"
-                :key="`${selected.siteId}|${months}`"
+                :key="`${selected.siteId}|${months}|${scope}`"
                 :site-id="selected.siteId"
                 :site-code="selected.siteCode"
                 :months="months"
+                :scope="scope"
               />
               <p v-else class="text-xs opacity-60">Ticket ดูได้เฉพาะผู้ที่ได้รับสิทธิ์หน้า Ticket แจ้งเสีย</p>
             </div>

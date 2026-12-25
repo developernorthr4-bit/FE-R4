@@ -200,8 +200,18 @@ export type SiteAverage = { sites: number; n: number; power: number; fiber: numb
 /** แยกสถานีที่มี OLT กับไม่มี — สถานีที่มี OLT นับใบของ OLT/L1/L2 ข้างใต้ด้วยจึงเยอะกว่าโดยธรรมชาติ */
 export type SiteAverages = { olt: SiteAverage | null; noOlt: SiteAverage | null }
 
+/** ขอบเขตการนับ: all = รวมใบของ OLT/L1/L2 ใต้สถานี · site = เฉพาะใบของตัวสถานี (ไม่รวมใบของ OLT) */
+export type TicketScope = 'all' | 'site'
+export const TICKET_SCOPES: TicketScope[] = ['all', 'site']
+export const TICKET_SCOPE_LABEL: Record<TicketScope, string> = {
+  all: 'รวม OLT/L1/L2',
+  site: 'เฉพาะตัวสถานี',
+}
+
 export type SiteTickets = {
   months: number
+  /** ขอบเขตที่ BE ใช้จริง — BE ตัวเก่าไม่ส่งมา (ไม่รู้จักตัวกรองนี้) หน้าจอต้องซ่อนตัวเลือก */
+  scope?: TicketScope
   total: number
   byMonth: { month: string; n: number; slaOver: number }[]
   byLevel: Record<LinkLevel, number>
@@ -214,8 +224,8 @@ export type SiteTickets = {
   averages?: SiteAverages | null
 }
 
-export async function getSiteTickets(siteId: string, months: number): Promise<SiteTickets> {
-  const res = await api.get<SiteTickets>(`/tickets/by-site/${siteId}`, { params: { months } })
+export async function getSiteTickets(siteId: string, months: number, scope: TicketScope = 'all'): Promise<SiteTickets> {
+  const res = await api.get<SiteTickets>(`/tickets/by-site/${siteId}`, { params: { months, scope } })
   return res.data
 }
 
@@ -232,6 +242,7 @@ export type SiteTicketCount = {
 /** averages/oltSiteIds — BE ตัวเก่าไม่ส่งมา */
 export type SitesTicketCounts = {
   months: number
+  scope?: TicketScope
   sites: SiteTicketCount[]
   averages?: SiteAverages | null
   oltSiteIds?: string[]
@@ -241,9 +252,10 @@ export type SitesTicketCounts = {
 export async function getSitesTicketCounts(
   siteIds: string[],
   months: number,
+  scope: TicketScope = 'all',
 ): Promise<SitesTicketCounts> {
   const res = await api.get<SitesTicketCounts>('/tickets/by-sites', {
-    params: { ids: siteIds.join(','), months },
+    params: { ids: siteIds.join(','), months, scope },
   })
   return res.data
 }

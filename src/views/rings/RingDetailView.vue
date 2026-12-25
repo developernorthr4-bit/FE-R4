@@ -359,7 +359,7 @@ const gmapsUrl = computed(() => {
       <span class="loading loading-spinner loading-lg opacity-60" />
     </div>
 
-    <div v-else-if="ring" class="grid gap-4 lg:grid-cols-5">
+    <div v-else-if="ring" class="grid grid-cols-1 gap-4 lg:grid-cols-5">
       <div v-if="!ring.isActive" class="alert alert-warning text-sm lg:col-span-5">
         วงนี้ปิดใช้งานแล้วและเก็บไว้เป็นประวัติ เพราะไม่ตรงกับ Topology SVG ที่นำเข้า
       </div>

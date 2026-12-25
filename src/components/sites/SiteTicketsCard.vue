@@ -7,7 +7,7 @@ import {
 } from '@/lib/ticket-compare'
 import {
   fmtDowntime, getSiteTickets, LEVEL_BADGE, LEVEL_LABEL, LINK_LEVELS, linkCode, loadTicketLookups, lookupMap,
-  type SiteTickets, type TicketLookups,
+  TICKET_SCOPE_LABEL, TICKET_SCOPES, type SiteTickets, type TicketLookups, type TicketScope,
 } from '@/services/tickets.api'
 
 /**
@@ -21,32 +21,41 @@ const props = defineProps<{
   siteCode?: string
   /** ส่งมา = ผู้เรียกคุมช่วงเวลาเอง (แผนภาพวง) และซ่อนตัวเลือกช่วงในการ์ด */
   months?: number
+  /** ส่งมา = ผู้เรียกคุมขอบเขตการนับเอง และซ่อนตัวเลือกในการ์ด */
+  scope?: TicketScope
 }>()
 
 const MONTH_OPTIONS = [3, 6, 12] as const
 const months = ref<number>(props.months ?? 6)
 watch(() => props.months, (v) => { if (v) months.value = v })
+const scope = ref<TicketScope>(props.scope ?? 'all')
+watch(() => props.scope, (v) => { if (v) scope.value = v })
 const data = ref<SiteTickets | null>(null)
 const lookups = ref<TicketLookups | null>(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
+/** สลับตัวเลือกเร็ว ๆ แล้วคำตอบเก่ามาทีหลัง ต้องไม่ทับของใหม่ */
+let seq = 0
 async function reload() {
+  const mine = ++seq
   loading.value = true
   error.value = null
   try {
-    const [d, lk] = await Promise.all([getSiteTickets(props.siteId, months.value), loadTicketLookups()])
+    const [d, lk] = await Promise.all([getSiteTickets(props.siteId, months.value, scope.value), loadTicketLookups()])
+    if (mine !== seq) return
     data.value = d
     lookups.value = lk
   } catch (err) {
+    if (mine !== seq) return
     error.value = errorMessage(err, 'โหลด Ticket ของสถานีไม่สำเร็จ')
   } finally {
-    loading.value = false
+    if (mine === seq) loading.value = false
   }
 }
 
 onMounted(reload)
-watch(months, reload)
+watch([months, scope], reload)
 defineExpose({ reload })
 
 const names = computed(() => lookupMap(lookups.value))
@@ -90,7 +99,16 @@ const compareRows = computed(() => {
     { key: 'fiber', label: 'Fiber Optic', item: c.fiber },
   ] : []
 })
-const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId, ...(props.siteCode ? { siteCode: props.siteCode } : {}) } }))
+/** ข้อความบนการ์ดอ้างขอบเขตของข้อมูลที่โหลดมาแล้ว ไม่ใช่ตัวเลือกที่เพิ่งกด */
+const siteOnly = computed(() => data.value?.scope === 'site')
+const listLink = computed(() => ({
+  path: '/tickets',
+  query: {
+    site: props.siteId,
+    ...(props.siteCode ? { siteCode: props.siteCode } : {}),
+    ...(siteOnly.value ? { link: 'site' } : {}),
+  },
+}))
 </script>
 
 <template>
@@ -100,7 +118,10 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
         <h2 class="text-base font-semibold">
           Ticket แจ้งเสีย
         </h2>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <select v-if="props.scope === undefined && data?.scope" v-model="scope" class="select select-bordered select-xs w-auto" aria-label="ขอบเขตการนับ Ticket">
+            <option v-for="s in TICKET_SCOPES" :key="s" :value="s">นับ{{ TICKET_SCOPE_LABEL[s] }}</option>
+          </select>
           <select v-if="props.months === undefined" v-model.number="months" class="select select-bordered select-xs" aria-label="ย้อนหลัง">
             <option v-for="m in MONTH_OPTIONS" :key="m" :value="m">ย้อนหลัง {{ m }} เดือน</option>
           </select>
@@ -113,7 +134,7 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
       <p v-else-if="loading && !data" class="text-sm opacity-70">กำลังโหลด…</p>
 
       <template v-else-if="data">
-        <p v-if="!data.total" class="text-sm opacity-70">ไม่มี Ticket ในช่วง {{ data.months }} เดือนที่ผ่านมา (ทั้งที่สถานีและ OLT/L1/L2 ใต้สถานีนี้)<template v-if="average">
+        <p v-if="!data.total" class="text-sm opacity-70">ไม่มี Ticket ในช่วง {{ data.months }} เดือนที่ผ่านมา {{ siteOnly ? '(นับเฉพาะตัวสถานี ไม่รวม OLT/L1/L2)' : '(ทั้งที่สถานีและ OLT/L1/L2 ใต้สถานีนี้)' }}<template v-if="average">
           · {{ peerLabel }}เฉลี่ย {{ fmtAverage(average.n) }} ใบ</template></p>
 
         <template v-else>
@@ -128,9 +149,10 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
           <div v-if="compare && average" class="rounded-box bg-base-200 p-3">
             <p class="text-sm font-semibold">{{ compareSummary(compare) }}</p>
             <p class="text-xs opacity-70" :title="COMPARE_CRITERIA">
-              เทียบกับค่าเฉลี่ยของ{{ peerLabel }} ทั้งภาค {{ average.sites.toLocaleString() }} แห่ง · {{ data.months }} เดือน
+              เทียบกับค่าเฉลี่ยของ{{ peerLabel }} ทั้งภาค {{ average.sites.toLocaleString() }} แห่ง · {{ data.months }} เดือน<template v-if="data.scope"> · นับ{{ TICKET_SCOPE_LABEL[data.scope] }}</template>
             </p>
-            <div class="overflow-x-auto">
+            <div class="mt-1 flex flex-wrap items-start gap-x-6 gap-y-2">
+            <div class="max-w-full overflow-x-auto">
               <table class="table table-xs mt-1 w-auto">
                 <thead>
                   <tr><th>งาน</th><th class="text-right">สถานีนี้</th><th class="text-right">เฉลี่ย</th><th class="text-right">เทียบเฉลี่ย</th><th>ผล</th></tr>
@@ -148,6 +170,17 @@ const listLink = computed(() => ({ path: '/tickets', query: { site: props.siteId
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div class="min-w-0 flex-1 basis-64 border-l-2 border-base-300 pl-3 text-xs">
+              <p class="font-semibold">วิธีคำนวณค่าเฉลี่ย</p>
+              <p>Ticket ทั้งหมดของ{{ peerLabel }} ÷ {{ average.sites.toLocaleString() }} สถานี</p>
+              <ul class="mt-1 list-disc space-y-0.5 pl-4 opacity-70">
+                <li>เฉพาะสถานีที่ใช้งานใน 15 จังหวัดภาคเหนือ · สถานีที่ไม่มี Ticket นับเป็น 0</li>
+                <li>{{ data.months }} เดือนรวมเดือนนี้ ตามวันที่เปิดใบ</li>
+                <li>{{ siteOnly ? 'นับเฉพาะใบของตัวสถานี ไม่รวม OLT/L1/L2' : 'นับรวมใบของ OLT/L1/L2 ใต้สถานี' }}</li>
+                <li>ไฟฟ้า = Power System · Fiber = Fiber Optic Fault · รวม = ทุกกลุ่มปัญหา</li>
+              </ul>
+            </div>
             </div>
             <p class="mt-1 text-[11px] opacity-60">{{ COMPARE_CRITERIA }}</p>
           </div>
