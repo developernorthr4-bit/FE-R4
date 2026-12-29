@@ -10,12 +10,16 @@ const props = defineProps<{
   media: LineMedia[]
   /** ลิงก์เดิมจากไฟล์ Excel */
   links?: string[]
+  /** แก้/ลบลิงก์ได้ */
+  canUnlink?: boolean
   uploads: LineUpload[]
+  /** จุดยังไม่ได้บันทึก — รูปรอขึ้นหลังกดบันทึก */
+  waiting?: boolean
   max: number
   canAdd: boolean
   canRemove: (m: LineMedia) => boolean
 }>()
-const emit = defineEmits<{ add: [File[]]; remove: [LineMedia]; retry: [string]; cancel: [string] }>()
+const emit = defineEmits<{ add: [File[]]; remove: [LineMedia]; unlink: [string]; retry: [string]; cancel: [string] }>()
 
 /** แถวที่กำลังอัปอยู่ในหน้านี้แสดงเป็นความคืบหน้าแล้ว ไม่ต้องแสดงซ้ำ */
 const shown = computed(() => props.media.filter((m) => !props.uploads.some((u) => u.key === m.id)))
@@ -47,12 +51,12 @@ function onFiles(e: Event) {
       <p v-if="note" class="text-xs text-warning">{{ note }}</p>
 
       <div v-if="used" class="grid grid-cols-3 gap-2 sm:grid-cols-5">
-        <a
-          v-for="(u, i) in links" :key="u" :href="u" target="_blank" rel="noopener noreferrer"
-          class="flex aspect-square flex-col items-center justify-center gap-1 rounded-box border border-base-300 p-2 text-center text-xs hover:bg-base-200"
-        >
-          <span class="font-medium">รูป {{ i + 1 }}</span><span class="opacity-60">เปิดใน Google Drive</span>
-        </a>
+        <div v-for="(u, i) in links" :key="u" class="relative aspect-square">
+          <a :href="u" target="_blank" rel="noopener noreferrer" class="flex size-full flex-col items-center justify-center gap-1 rounded-box border border-base-300 p-2 text-center text-xs hover:bg-base-200">
+            <span class="font-medium">ลิงก์รูป {{ i + 1 }}</span><span class="opacity-60">เปิดใน Google</span>
+          </a>
+          <button v-if="canUnlink" type="button" class="btn btn-circle btn-xs absolute right-1 top-1" aria-label="ลบลิงก์" @click="emit('unlink', u)">✕</button>
+        </div>
         <div v-for="m in shown" :key="m.id" class="relative aspect-square overflow-hidden rounded-box bg-base-200">
           <a v-if="m.src" :href="m.viewUrl ?? lineMediaUrl(m.src)" target="_blank" rel="noopener noreferrer">
             <img :src="lineMediaUrl(m.src)" :alt="m.fileName ?? title" class="size-full object-cover" loading="lazy">
@@ -60,19 +64,23 @@ function onFiles(e: Event) {
           <div v-else class="flex size-full items-center justify-center p-1 text-center text-xs text-warning">อัปโหลดค้าง — ลบแล้วเพิ่มใหม่</div>
           <button v-if="canRemove(m)" type="button" class="btn btn-circle btn-xs absolute right-1 top-1" aria-label="ลบรูป" @click="emit('remove', m)">✕</button>
         </div>
-        <div v-for="u in uploads" :key="u.key" class="flex aspect-square flex-col items-center justify-center gap-1 rounded-box bg-base-200 p-1 text-center text-xs">
+        <div v-for="u in uploads" :key="u.key" class="relative aspect-square overflow-hidden rounded-box bg-base-200">
+          <img :src="u.preview" :alt="u.name" class="size-full object-cover" :class="{ 'opacity-40': !waiting || u.phase === 'error' }">
+          <div v-if="!waiting || u.phase !== 'upload'" class="absolute inset-0 flex flex-col items-center justify-center gap-1 p-1 text-center text-xs">
           <template v-if="u.phase === 'error'">
             <span class="line-clamp-3 text-error">{{ u.error }}</span>
-            <button type="button" class="btn btn-ghost btn-xs" @click="emit('retry', u.key)">ลองใหม่</button>
+            <button v-if="!waiting" type="button" class="btn btn-xs" @click="emit('retry', u.key)">ลองใหม่</button>
           </template>
           <template v-else>
             <span class="loading loading-spinner loading-sm" />
             <span>{{ u.phase === 'prepare' ? 'ย่อรูป' : `${u.pct}%` }}</span>
           </template>
-          <button type="button" class="btn btn-ghost btn-xs" @click="emit('cancel', u.key)">ทิ้ง</button>
+          </div>
+          <button type="button" class="btn btn-circle btn-xs absolute right-1 top-1" aria-label="เอารูปออก" @click="emit('cancel', u.key)">✕</button>
         </div>
       </div>
       <p v-else class="text-sm opacity-60">ยังไม่มีรูป</p>
+      <slot />
     </div>
   </section>
 </template>

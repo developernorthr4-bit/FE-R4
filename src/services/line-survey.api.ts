@@ -116,7 +116,7 @@ export type LineMedia = {
 export type LineDetail = {
   point: LinePoint
   media: LineMedia[]
-  can: { edit: boolean; delete: boolean; plan: boolean; addAfter: boolean }
+  can: { edit: boolean; delete: boolean; plan: boolean; addBefore?: boolean; addAfter: boolean }
   driveReady: boolean
 }
 
@@ -140,6 +140,16 @@ const clean = (f: object) => Object.fromEntries(Object.entries(f).filter(([, v])
 
 export const pointCode = (p: { phase: string; no: number; seqNo: number }) => `${p.phase}-${p.no}/${p.seqNo}`
 export const lineMediaUrl = (src: string) => `${apiBaseUrl}${src}`
+
+/** ลิงก์ที่วางเองรับเฉพาะ Google Drive / Photos (BE ตรวจซ้ำ) */
+export function isGoogleLink(s: string): boolean {
+  try {
+    const u = new URL(s)
+    return u.protocol === 'https:' && ['drive.google.com', 'photos.google.com', 'photos.app.goo.gl'].includes(u.hostname)
+  } catch {
+    return false
+  }
+}
 
 export async function getLineMeta(): Promise<LineMeta> {
   return (await api.get<LineMeta>('/line-survey/meta')).data
@@ -180,6 +190,8 @@ export type LinePointInput = {
   actualDate: string | null
   doneUrl: string
   remarks: string
+  /** ลิงก์รูปที่เจอ (Google Drive / Photos) — นับรวมกับรูปที่อัปโหลด */
+  photoUrls?: string[]
 }
 export async function createLinePoint(input: LinePointInput & { id: string }): Promise<LineDetail> {
   return (await api.post<LineDetail>('/line-survey/points', input)).data

@@ -1,4 +1,4 @@
-import { computed, markRaw, ref, type Ref } from 'vue'
+import { computed, markRaw, onScopeDispose, ref, type Ref } from 'vue'
 import { errorMessage } from '@/lib/api'
 import { uploadToDrive, UploadSessionExpired } from '@/lib/drive-upload'
 import { resizeImage } from '@/lib/image-resize'
@@ -6,9 +6,10 @@ import { completeLineMedia, deleteLineMedia, startLineMedia, type LineDetail, ty
 
 /**
  * คิวอัปโหลดรูปของจุดแก้ไขแนวสาย — ทีละรูป: ย่อ → ขอช่องจาก BE → ส่งตรงไป Google → ให้ BE ตรวจ
+ * จุดใหม่ที่ยังไม่บันทึก: ย่อรูปแล้วพักไว้ในหน้า (มีภาพตัวอย่าง) → เรียก start() หลังได้ id ของจุด
  * (ขั้นตอนเดียวกับ components/repairs/useRepairUploads แต่มีแต่รูป และ BE ตอบรายละเอียดจุดทั้งก้อนกลับมา)
  */
-export type LineUpload = { key: string; kind: 'before' | 'after'; name: string; pct: number; phase: 'prepare' | 'upload' | 'error'; error: string | null }
+export type LineUpload = { key: string; kind: 'before' | 'after'; name: string; preview: string; pct: number; phase: 'prepare' | 'upload' | 'error'; error: string | null }
 type Job = { file: Blob; meta: LineMediaInput; ctrl: AbortController | null }
 
 export function useLineUploads(pointId: Ref<string | null>, onDone: (d: LineDetail) => void) {
@@ -17,11 +18,17 @@ export function useLineUploads(pointId: Ref<string | null>, onDone: (d: LineDeta
   let running = false
   const busy = computed(() => items.value.some((i) => i.phase !== 'error'))
   const find = (key: string) => items.value.find((i) => i.key === key)
-  const drop = (key: string) => { jobs.delete(key); items.value = items.value.filter((i) => i.key !== key) }
+  const drop = (key: string) => {
+    const it = find(key)
+    if (it) URL.revokeObjectURL(it.preview)
+    jobs.delete(key)
+    items.value = items.value.filter((i) => i.key !== key)
+  }
+  onScopeDispose(() => items.value.forEach((i) => URL.revokeObjectURL(i.preview)))
 
   async function add(kind: 'before' | 'after', files: File[]) {
     const queued = files.map((f) => ({ f, key: crypto.randomUUID() }))
-    items.value.push(...queued.map(({ f, key }) => ({ key, kind, name: f.name, pct: 0, phase: 'prepare' as const, error: null })))
+    items.value.push(...queued.map(({ f, key }) => ({ key, kind, name: f.name, preview: URL.createObjectURL(f), pct: 0, phase: 'prepare' as const, error: null })))
     for (const { f, key } of queued) {
       try {
         const r = await resizeImage(f)
@@ -69,7 +76,7 @@ export function useLineUploads(pointId: Ref<string | null>, onDone: (d: LineDeta
   }
 
   async function pump() {
-    if (running) return
+    if (running || !pointId.value) return
     running = true
     try {
       for (;;) {
@@ -98,5 +105,5 @@ export function useLineUploads(pointId: Ref<string | null>, onDone: (d: LineDeta
     if (pointId.value) await deleteLineMedia(pointId.value, key).catch(() => {})
   }
 
-  return { items, busy, add, retry, cancel }
+  return { items, busy, add, retry, cancel, start: () => void pump() }
 }

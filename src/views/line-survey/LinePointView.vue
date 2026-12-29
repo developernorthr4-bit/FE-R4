@@ -9,7 +9,7 @@ import { useLineUploads } from '@/components/line-survey/useLineUploads'
 import { errorMessage } from '@/lib/api'
 import { formatDateTime, todayLocal } from '@/lib/format'
 import {
-  createLinePoint, deleteLineMedia, deleteLinePoint, getLineMeta, getLinePoint, LINE_STATUS_BADGE, LINE_STATUS_LABEL, listLineRoutes, pointCode, updateLinePoint,
+  createLinePoint, deleteLineMedia, deleteLinePoint, getLineMeta, getLinePoint, isGoogleLink, LINE_STATUS_BADGE, LINE_STATUS_LABEL, listLineRoutes, pointCode, updateLinePoint,
   type LineDetail, type LineMedia, type LineMeta, type LinePointInput, type LineRoute,
 } from '@/services/line-survey.api'
 import { formatLatLng, parseLatLng } from '@/services/repairs.api'
@@ -18,7 +18,8 @@ import { useFlashStore } from '@/stores/flash'
 
 /**
  * จุดแก้ไข 1 จุด — เพิ่มใหม่ (/points/new) และดู/แก้ (/points/:id)
- * ต้องบันทึกจุดก่อนถึงจะเพิ่มรูปได้ (รูปต้องมีจุดให้เกาะ) · ปิดงาน = ใส่ Actual + รูปหลังแก้ (หรือลิงก์)
+ * จุดใหม่: เลือกรูปไว้ก่อนได้ กดบันทึกครั้งเดียว = สร้างจุดแล้วอัปรูปต่อในหน้าเดิม · รูปที่เจอวางเป็นลิงก์ Google แทนได้
+ * ปิดงาน = ใส่ Actual + รูปหลังแก้ (หรือลิงก์)
  */
 const route = useRoute()
 const router = useRouter()
@@ -38,7 +39,8 @@ const confirming = ref(false)
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
 
-const form = reactive({ routeText: '', solutionId: '' as number | '', distanceM: '' as number | '', detail: '', coord: '', planDate: '', actualDate: '', doneUrl: '', remarks: '' })
+const form = reactive({ routeText: '', solutionId: '' as number | '', distanceM: '' as number | '', detail: '', coord: '', planDate: '', actualDate: '', doneUrl: '', remarks: '', photoUrls: [] as string[] })
+const linkText = ref('')
 const today = todayLocal()
 
 const point = computed(() => detail.value?.point ?? null)
@@ -66,6 +68,7 @@ const missing = computed(() => {
 
 function apply(d: LineDetail, fill: boolean) {
   detail.value = d
+  form.photoUrls = [...d.point.photoUrls]
   if (!fill) return
   const p = d.point
   const r = routes.value.find((x) => x.id === p.routeId)
@@ -76,9 +79,46 @@ function apply(d: LineDetail, fill: boolean) {
 }
 
 // รูปขึ้นเสร็จ: อัปเดตสถานะ/รูป แต่ไม่ทับช่องที่กำลังพิมพ์อยู่
-const up = useLineUploads(id, (d) => apply(d, false))
+const up = useLineUploads(id, (d) => {
+  apply(d, false)
+  if (!up.items.value.length) notice.value = 'อัปโหลดรูปครบแล้ว'
+})
 const mediaOf = (k: 'before' | 'after') => (detail.value?.media ?? []).filter((m) => m.kind === k)
 const uploadsOf = (k: 'before' | 'after') => up.items.value.filter((u) => u.kind === k)
+const beforeRoom = computed(() => (meta.value?.photoMax ?? 5) - form.photoUrls.length - uploadsOf('before').length
+  - mediaOf('before').filter((m) => !up.items.value.some((u) => u.key === m.id)).length)
+
+/** ย้ายลิงก์จากช่องพิมพ์เข้ารายการ (วางหลายลิงก์คั่นด้วยเว้นวรรค/ขึ้นบรรทัดได้) — คืน false พร้อมบอกเหตุผลถ้าไม่ผ่าน */
+function takeLinks(): boolean {
+  const add = [...new Set(linkText.value.split(/\s+/).filter(Boolean))].filter((u) => !form.photoUrls.includes(u))
+  if (add.some((u) => !isGoogleLink(u))) { error.value = 'ลิงก์รูปรับเฉพาะ Google Drive หรือ Google Photos (ขึ้นต้นด้วย https://)'; return false }
+  if (add.length > beforeRoom.value) { error.value = `รูปจุดที่เจอใส่ได้อีก ${Math.max(0, beforeRoom.value)} รูป (นับรวมลิงก์)`; return false }
+  form.photoUrls.push(...add)
+  linkText.value = ''
+  return true
+}
+/** จุดที่บันทึกแล้ว: ลิงก์มีผลทันทีเหมือนการเพิ่ม/ลบรูป · จุดใหม่: รอไปพร้อมปุ่มบันทึก */
+async function saveLinks() {
+  if (!id.value) return
+  busy.value = true
+  try {
+    apply(await updateLinePoint(id.value, { photoUrls: form.photoUrls }), false)
+  } catch (err) {
+    form.photoUrls = [...(point.value?.photoUrls ?? [])]
+    error.value = errorMessage(err, 'บันทึกลิงก์ไม่สำเร็จ')
+  } finally {
+    busy.value = false
+  }
+}
+async function addLink() {
+  error.value = null
+  if (linkText.value.trim() && takeLinks()) await saveLinks()
+}
+async function unlink(u: string) {
+  error.value = null
+  form.photoUrls = form.photoUrls.filter((x) => x !== u)
+  await saveLinks()
+}
 const canRemove = (m: LineMedia) => canEdit.value || (m.status === 'pending' && m.uploadedBy === auth.user?.id)
 
 async function load() {
@@ -119,11 +159,14 @@ async function save() {
   if (typeof coord.value === 'string') { error.value = coord.value; return }
   // จุดที่นำเข้าแบบไม่มีพิกัด แก้ช่องอื่นได้โดยยังไม่ใส่พิกัด · จุดใหม่ต้องมี
   if (!pin.value && !(id.value && point.value?.lat === null)) { error.value = 'ต้องมีพิกัดของจุด — ใช้ GPS หรือแตะบนแผนที่'; return }
+  if (form.doneUrl.trim() && form.doneUrl.trim() !== point.value?.doneUrl && !isGoogleLink(form.doneUrl.trim())) { error.value = 'Link แก้เสร็จ รับเฉพาะ Google Drive หรือ Google Photos'; return }
+  if (linkText.value.trim() && !takeLinks()) return
   const input: LinePointInput = {
     routeId: picked.value.id, solutionId: form.solutionId, distanceM: form.distanceM, detail: form.detail,
     ...(pin.value ?? {}),
     ...(canPlan.value ? { planDate: form.planDate || null } : {}),
     actualDate: form.actualDate || null, doneUrl: form.doneUrl, remarks: form.remarks,
+    ...(form.photoUrls.join('\n') !== (point.value?.photoUrls ?? []).join('\n') ? { photoUrls: form.photoUrls } : {}),
   }
   busy.value = true
   try {
@@ -132,8 +175,15 @@ async function save() {
       notice.value = 'บันทึกแล้ว'
     } else {
       const d = await createLinePoint({ ...input, id: newId })
-      flash.set(`บันทึกจุด ${pointCode(d.point)} แล้ว — เพิ่มรูปได้เลย`)
-      await router.replace(`/line-survey/points/${d.point.id}`)
+      id.value = d.point.id
+      apply(d, true)
+      // เปลี่ยน URL เองแทน router.replace — หน้านี้ตั้ง remountOnParams ถ้าให้ router ทำ คิวรูปในหน่วยความจำจะหาย
+      // state.current ต้องตรงกับ URL ใหม่ ไม่งั้น vue-router เขียน /points/new กลับตอนออกจากหน้า
+      const path = `/line-survey/points/${d.point.id}`
+      window.history.replaceState({ ...window.history.state, current: path }, '', path)
+      notice.value = `บันทึกจุด ${pointCode(d.point)} แล้ว${up.items.value.length ? ' — กำลังอัปโหลดรูป อย่าเพิ่งปิดหน้านี้' : ''}`
+      window.scrollTo({ top: 0 })
+      up.start()
     }
   } catch (err) {
     error.value = errorMessage(err, 'บันทึกไม่สำเร็จ')
@@ -163,9 +213,18 @@ async function removePoint() {
   }
 }
 
-const warnUnload = (e: BeforeUnloadEvent) => { if (up.busy.value) e.preventDefault() }
+const warnUnload = (e: BeforeUnloadEvent) => { if (up.items.value.length) e.preventDefault() }
+let leaveAsked = false
 onBeforeRouteLeave(() => {
-  if (!up.busy.value) return true
+  if (!up.items.value.length) return true
+  // รูปที่ยังไม่ได้บันทึก หรืออัปไม่สำเร็จ — เตือนครั้งเดียว กดออกซ้ำ = ทิ้ง
+  if (!id.value || !up.busy.value) {
+    if (leaveAsked) return true
+    leaveAsked = true
+    error.value = 'มีรูปที่ยังไม่ได้ขึ้นระบบ — กดออกอีกครั้งถ้าจะทิ้งรูป'
+    window.scrollTo({ top: 0 })
+    return false
+  }
   error.value = 'กำลังอัปโหลดรูปอยู่ — รอให้เสร็จหรือกดทิ้งก่อนออกจากหน้านี้'
   return false
 })
@@ -197,8 +256,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
         <span v-if="missing" class="opacity-70">{{ missing }}</span>
       </div>
 
-      <form class="card border border-base-300 bg-base-100" @submit.prevent="save">
-        <fieldset :disabled="!canEdit || busy" class="card-body gap-4 p-4">
+      <form class="grid gap-4" @submit.prevent="save">
+        <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body gap-4 p-4">
           <div class="grid gap-3 sm:grid-cols-3">
             <label class="flex flex-col gap-1 sm:col-span-3">
               <span class="text-xs opacity-70">เส้นทาง (Section OLT No.) *</span>
@@ -221,36 +280,50 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
             <span v-if="typeof coord === 'string'" class="text-xs text-error">{{ coord }}</span>
             <LineMap :pick="canEdit" :pin="pin" @pick="(c) => (form.coord = formatLatLng(c.lat, c.lng))" />
           </div>
+        </div></fieldset>
 
+        <div v-if="!driveReady" role="alert" class="alert alert-warning text-sm"><span>ยังไม่ได้เชื่อม Google Drive — อัปโหลดรูปไม่ได้ วางเป็นลิงก์แทนได้ (แจ้งผู้ดูแลระบบ)</span></div>
+        <LinePhotos
+          title="รูปจุดที่เจอ" hint="ไม่บังคับ · ออกในช่อง Link รูป 1–5 ของไฟล์ Excel · รูปเปิดได้ทุกคนที่มีลิงก์"
+          :media="mediaOf('before')" :links="form.photoUrls" :can-unlink="canEdit && !busy" :uploads="uploadsOf('before')" :waiting="!id" :max="meta?.photoMax ?? 5"
+          :can-add="(id ? detail?.can.addBefore ?? canEdit : true) && driveReady" :can-remove="canRemove"
+          @add="(f) => up.add('before', f)" @remove="removePhoto" @unlink="unlink" @retry="up.retry" @cancel="up.cancel"
+        >
+          <div v-if="canEdit && (beforeRoom > 0 || linkText)" class="flex flex-col gap-1">
+            <span class="text-xs opacity-70">หรือวางลิงก์ Google Drive / Google Photos</span>
+            <div class="flex gap-2">
+              <input v-model="linkText" inputmode="url" placeholder="https://drive.google.com/…" aria-label="ลิงก์รูปจุดที่เจอ" class="input input-bordered min-w-0 flex-1" data-testid="line-link" @keydown.enter.prevent="addLink">
+              <button type="button" class="btn" :disabled="busy || !linkText.trim()" data-testid="line-link-add" @click="addLink">เพิ่มลิงก์</button>
+            </div>
+            <span class="text-xs opacity-60">เปิดแชร์ลิงก์เป็น "ทุกคนที่มีลิงก์" ก่อนวาง ไม่งั้นคนอื่นเปิดไม่ได้</span>
+          </div>
+        </LinePhotos>
+
+        <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body gap-4 p-4">
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Plan แก้</span>
               <input v-model="form.planDate" type="date" :disabled="!canPlan" class="input input-bordered w-full" data-testid="line-plan">
               <span v-if="canEdit && !canPlan" class="text-xs opacity-60">ใส่ได้เฉพาะ Editor ขึ้นไป</span></label>
             <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Actual (วันที่แก้เสร็จ)</span><input v-model="form.actualDate" type="date" :max="today" class="input input-bordered w-full" data-testid="line-actual"></label>
-            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Link แก้เสร็จ (ถ้าไม่ได้อัปรูปหลังแก้ในระบบ)</span><input v-model="form.doneUrl" type="url" placeholder="https://drive.google.com/…" class="input input-bordered w-full"></label>
-            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Remarks</span><input v-model="form.remarks" maxlength="2000" class="input input-bordered w-full"></label>
+            <label class="flex flex-col gap-1 sm:col-span-2"><span class="text-xs opacity-70">Remarks</span><input v-model="form.remarks" maxlength="2000" class="input input-bordered w-full"></label>
           </div>
-          <a v-if="point?.doneLink" :href="point.doneLink" target="_blank" rel="noopener noreferrer" class="link w-fit text-sm">เปิดรูปแก้เสร็จใน Google Drive</a>
-          <div v-if="canEdit"><button type="submit" class="btn btn-primary" data-testid="line-save"><span v-if="busy" class="loading loading-spinner loading-xs" />{{ id ? 'บันทึก' : 'บันทึก แล้วเพิ่มรูป' }}</button></div>
-          <p v-else class="text-sm opacity-70">ดูได้อย่างเดียว — จุดที่เสร็จแล้วหรือจุดของคนอื่น แก้ได้เฉพาะ Editor ขึ้นไป</p>
-        </fieldset>
-      </form>
+        </div></fieldset>
 
-      <template v-if="point">
-        <div v-if="!driveReady" role="alert" class="alert alert-warning text-sm"><span>ยังไม่ได้เชื่อม Google Drive — ยังอัปโหลดรูปไม่ได้ (แจ้งผู้ดูแลระบบ)</span></div>
         <LinePhotos
-          title="รูปจุดที่เจอ" hint="ออกในช่อง Link รูป 1–5 ของไฟล์ Excel · รูปเปิดได้ทุกคนที่มีลิงก์"
-          :media="mediaOf('before')" :links="point.photoUrls" :uploads="uploadsOf('before')" :max="meta?.photoMax ?? 5"
-          :can-add="canEdit && driveReady" :can-remove="canRemove"
-          @add="(f) => up.add('before', f)" @remove="removePhoto" @retry="up.retry" @cancel="up.cancel"
-        />
-        <LinePhotos
-          title="รูปหลังแก้" hint="ออกเป็นลิงก์โฟลเดอร์ในช่อง Link แก้เสร็จ · รูปเปิดได้ทุกคนที่มีลิงก์"
-          :media="mediaOf('after')" :uploads="uploadsOf('after')" :max="meta?.afterMax ?? 10"
-          :can-add="(detail?.can.addAfter ?? false) && driveReady" :can-remove="canRemove"
+          title="รูปหลังแก้" hint="ใส่เมื่อแก้เสร็จแล้ว · ออกเป็นลิงก์โฟลเดอร์ในช่อง Link แก้เสร็จ · รูปเปิดได้ทุกคนที่มีลิงก์"
+          :media="mediaOf('after')" :uploads="uploadsOf('after')" :waiting="!id" :max="meta?.afterMax ?? 10"
+          :can-add="(id ? detail?.can.addAfter ?? false : true) && driveReady" :can-remove="canRemove"
           @add="(f) => up.add('after', f)" @remove="removePhoto" @retry="up.retry" @cancel="up.cancel"
-        />
-      </template>
+        >
+          <label class="flex flex-col gap-1"><span class="text-xs opacity-70">หรือวาง Link แก้เสร็จ (Google Drive / Google Photos)</span>
+            <input v-model="form.doneUrl" :disabled="!canEdit || busy" type="url" placeholder="https://drive.google.com/…" class="input input-bordered w-full" data-testid="line-done-url">
+            <span class="text-xs opacity-60">เปิดแชร์เป็น "ทุกคนที่มีลิงก์" ก่อนวาง · ถ้ามีรูปหลังแก้ในระบบด้วย Excel จะออกเป็นโฟลเดอร์รูปในระบบ</span></label>
+          <a v-if="point?.doneLink" :href="point.doneLink" target="_blank" rel="noopener noreferrer" class="link w-fit text-sm">เปิดรูปแก้เสร็จใน Google Drive</a>
+        </LinePhotos>
+
+        <div v-if="canEdit"><button type="submit" class="btn btn-primary" :disabled="busy" data-testid="line-save"><span v-if="busy" class="loading loading-spinner loading-xs" />{{ !id && up.items.value.length ? 'บันทึก และอัปโหลดรูป' : 'บันทึก' }}</button></div>
+        <p v-else class="text-sm opacity-70">ดูได้อย่างเดียว — จุดที่เสร็จแล้วหรือจุดของคนอื่น แก้ได้เฉพาะ Editor ขึ้นไป</p>
+      </form>
     </div>
   </AppLayout>
 </template>
