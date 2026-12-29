@@ -7,9 +7,9 @@ import LineMap from '@/components/line-survey/LineMap.vue'
 import LinePhotos from '@/components/line-survey/LinePhotos.vue'
 import { useLineUploads } from '@/components/line-survey/useLineUploads'
 import { errorMessage } from '@/lib/api'
-import { formatDateTime, todayLocal } from '@/lib/format'
+import { todayLocal } from '@/lib/format'
 import {
-  createLinePoint, deleteLineMedia, deleteLinePoint, getLineMeta, getLinePoint, isGoogleLink, LINE_STATUS_BADGE, LINE_STATUS_LABEL, listLineRoutes, pointCode, updateLinePoint,
+  createLinePoint, deleteLineMedia, deleteLinePoint, getLineMeta, getLinePoint, isGoogleLink, sheetStamp, LINE_STATUS_BADGE, LINE_STATUS_LABEL, listLineRoutes, pointCode, updateLinePoint,
   type LineDetail, type LineMedia, type LineMeta, type LinePointInput, type LineRoute,
 } from '@/services/line-survey.api'
 import { formatLatLng, parseLatLng } from '@/services/repairs.api'
@@ -252,39 +252,32 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
     <div v-else-if="!id || point" class="grid gap-4">
       <div v-if="point" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span class="badge" :class="LINE_STATUS_BADGE[point.status]" data-testid="line-point-status">{{ LINE_STATUS_LABEL[point.status] }}</span>
-        <span class="opacity-70">สำรวจ {{ formatDateTime(point.surveyedAt) }} · {{ point.reporterName ?? point.createdByName }} · {{ point.province ?? '—' }} · NNID {{ point.nnid ?? '—' }}</span>
         <span v-if="missing" class="opacity-70">{{ missing }}</span>
       </div>
 
       <form class="grid gap-4" @submit.prevent="save">
+        <h2 class="font-semibold">ส่วนสำรวจ</h2>
         <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body gap-4 p-4">
           <div class="grid gap-3 sm:grid-cols-3">
+            <div class="flex flex-col gap-1"><span class="text-xs opacity-70">วันที่</span><span>{{ point ? sheetStamp(point.surveyedAt) : 'ลงให้เองตอนบันทึก' }}</span></div>
+            <div class="flex flex-col gap-1"><span class="text-xs opacity-70">ชื่อ</span><span>{{ point ? point.reporterName ?? point.companyCode ?? '—' : auth.user?.company ?? '—' }}</span></div>
             <label class="flex flex-col gap-1 sm:col-span-3">
-              <span class="text-xs opacity-70">เส้นทาง (Section OLT No.) *</span>
+              <span class="text-xs opacity-70">Section OLT No. (เส้นทาง) *</span>
               <input v-model="form.routeText" list="line-routes" autocomplete="off" placeholder="พิมพ์ No. หรือชื่อ OLT แล้วเลือก" class="input input-bordered w-full" data-testid="line-route-input">
               <datalist id="line-routes"><option v-for="r in routes" :key="r.id" :value="routeLabel(r)" /></datalist>
-              <span v-if="picked" class="text-xs opacity-70">{{ picked.oltName }} · {{ picked.province ?? '—' }} · NNID {{ picked.nnid ?? '—' }}</span>
+              <span v-if="picked" class="text-xs opacity-70">{{ picked.oltName }} → {{ picked.uplinkSite ?? '—' }}</span>
             </label>
             <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Type Solution *</span>
               <select v-model="form.solutionId" class="select select-bordered w-full" data-testid="line-solution"><option value="" disabled>เลือก</option><option v-for="s in meta?.solutions" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">ระยะ (เมตร) *</span><input v-model="form.distanceM" type="number" min="0" step="1" inputmode="numeric" class="input input-bordered w-full" data-testid="line-distance"></label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">ระยะ (m.) *</span><input v-model="form.distanceM" type="number" min="0" step="1" inputmode="numeric" class="input input-bordered w-full" data-testid="line-distance"></label>
           </div>
           <label class="flex flex-col gap-1"><span class="text-xs opacity-70">รายละเอียด</span><textarea v-model="form.detail" rows="2" maxlength="2000" class="textarea textarea-bordered w-full" /></label>
 
-          <div class="flex flex-col gap-2">
-            <span class="text-xs opacity-70">พิกัด * — กดใช้ตำแหน่งปัจจุบัน แตะบนแผนที่ หรือวางพิกัด / ลิงก์ Google Maps</span>
-            <div class="flex flex-wrap gap-2">
-              <input v-model="form.coord" placeholder="19.856200, 99.805000" aria-label="พิกัด" class="input input-bordered min-w-56 flex-1" data-testid="line-coord">
-              <button type="button" class="btn" :disabled="gpsBusy" @click="useGps"><span v-if="gpsBusy" class="loading loading-spinner loading-xs" />ใช้ตำแหน่งปัจจุบัน</button>
-            </div>
-            <span v-if="typeof coord === 'string'" class="text-xs text-error">{{ coord }}</span>
-            <LineMap :pick="canEdit" :pin="pin" @pick="(c) => (form.coord = formatLatLng(c.lat, c.lng))" />
-          </div>
         </div></fieldset>
 
         <div v-if="!driveReady" role="alert" class="alert alert-warning text-sm"><span>ยังไม่ได้เชื่อม Google Drive — อัปโหลดรูปไม่ได้ วางเป็นลิงก์แทนได้ (แจ้งผู้ดูแลระบบ)</span></div>
         <LinePhotos
-          title="รูปจุดที่เจอ" hint="ไม่บังคับ · ออกในช่อง Link รูป 1–5 ของไฟล์ Excel · รูปเปิดได้ทุกคนที่มีลิงก์"
+          title="Link รูป 1–5 (รูปจุดที่เจอ)" hint="ไม่บังคับ · รูปเปิดได้ทุกคนที่มีลิงก์"
           :media="mediaOf('before')" :links="form.photoUrls" :can-unlink="canEdit && !busy" :uploads="uploadsOf('before')" :waiting="!id" :max="meta?.photoMax ?? 5"
           :can-add="(id ? detail?.can.addBefore ?? canEdit : true) && driveReady" :can-remove="canRemove"
           @add="(f) => up.add('before', f)" @remove="removePhoto" @unlink="unlink" @retry="up.retry" @cancel="up.cancel"
@@ -300,26 +293,43 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
         </LinePhotos>
 
         <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body gap-4 p-4">
+          <div class="flex flex-col gap-2">
+            <span class="text-xs opacity-70">Lat, Long * — กดใช้ตำแหน่งปัจจุบัน แตะบนแผนที่ หรือวางพิกัด / ลิงก์ Google Maps</span>
+            <div class="flex flex-wrap gap-2">
+              <input v-model="form.coord" placeholder="19.856200, 99.805000" aria-label="พิกัด" class="input input-bordered min-w-56 flex-1" data-testid="line-coord">
+              <button type="button" class="btn" :disabled="gpsBusy" @click="useGps"><span v-if="gpsBusy" class="loading loading-spinner loading-xs" />ใช้ตำแหน่งปัจจุบัน</button>
+            </div>
+            <span v-if="typeof coord === 'string'" class="text-xs text-error">{{ coord }}</span>
+            <LineMap :pick="canEdit" :pin="pin" @pick="(c) => (form.coord = formatLatLng(c.lat, c.lng))" />
+          </div>
+          <p class="text-sm"><span class="text-xs opacity-70">Province</span> {{ point?.province ?? picked?.province ?? '—' }} <span class="ml-4 text-xs opacity-70">NNID</span> {{ point?.nnid ?? picked?.nnid ?? '—' }}</p>
+        </div></fieldset>
+
+        <h2 class="mt-2 font-semibold">ส่วนแก้งาน <span class="text-sm font-normal opacity-60">— กรอกทีหลังได้</span></h2>
+        <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body gap-4 p-4">
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Plan แก้</span>
               <input v-model="form.planDate" type="date" :disabled="!canPlan" class="input input-bordered w-full" data-testid="line-plan">
               <span v-if="canEdit && !canPlan" class="text-xs opacity-60">ใส่ได้เฉพาะ Editor ขึ้นไป</span></label>
             <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Actual (วันที่แก้เสร็จ)</span><input v-model="form.actualDate" type="date" :max="today" class="input input-bordered w-full" data-testid="line-actual"></label>
-            <label class="flex flex-col gap-1 sm:col-span-2"><span class="text-xs opacity-70">Remarks</span><input v-model="form.remarks" maxlength="2000" class="input input-bordered w-full"></label>
           </div>
         </div></fieldset>
 
         <LinePhotos
-          title="รูปหลังแก้" hint="ใส่เมื่อแก้เสร็จแล้ว · ออกเป็นลิงก์โฟลเดอร์ในช่อง Link แก้เสร็จ · รูปเปิดได้ทุกคนที่มีลิงก์"
+          title="Link แก้เสร็จ (รูปหลังแก้)" hint="ใส่เมื่อแก้เสร็จแล้ว · ในตารางและ Excel ออกเป็นลิงก์โฟลเดอร์ · รูปเปิดได้ทุกคนที่มีลิงก์"
           :media="mediaOf('after')" :uploads="uploadsOf('after')" :waiting="!id" :max="meta?.afterMax ?? 10"
           :can-add="(id ? detail?.can.addAfter ?? false : true) && driveReady" :can-remove="canRemove"
           @add="(f) => up.add('after', f)" @remove="removePhoto" @retry="up.retry" @cancel="up.cancel"
         >
-          <label class="flex flex-col gap-1"><span class="text-xs opacity-70">หรือวาง Link แก้เสร็จ (Google Drive / Google Photos)</span>
+          <label class="flex flex-col gap-1"><span class="text-xs opacity-70">หรือวางลิงก์ (Google Drive / Google Photos)</span>
             <input v-model="form.doneUrl" :disabled="!canEdit || busy" type="url" placeholder="https://drive.google.com/…" class="input input-bordered w-full" data-testid="line-done-url">
             <span class="text-xs opacity-60">เปิดแชร์เป็น "ทุกคนที่มีลิงก์" ก่อนวาง · ถ้ามีรูปหลังแก้ในระบบด้วย Excel จะออกเป็นโฟลเดอร์รูปในระบบ</span></label>
           <a v-if="point?.doneLink" :href="point.doneLink" target="_blank" rel="noopener noreferrer" class="link w-fit text-sm">เปิดรูปแก้เสร็จใน Google Drive</a>
         </LinePhotos>
+
+        <fieldset :disabled="!canEdit || busy" class="card border border-base-300 bg-base-100"><div class="card-body p-4">
+          <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Remarks</span><input v-model="form.remarks" maxlength="2000" class="input input-bordered w-full"></label>
+        </div></fieldset>
 
         <div v-if="canEdit"><button type="submit" class="btn btn-primary" :disabled="busy" data-testid="line-save"><span v-if="busy" class="loading loading-spinner loading-xs" />{{ !id && up.items.value.length ? 'บันทึก และอัปโหลดรูป' : 'บันทึก' }}</button></div>
         <p v-else class="text-sm opacity-70">ดูได้อย่างเดียว — จุดที่เสร็จแล้วหรือจุดของคนอื่น แก้ได้เฉพาะ Editor ขึ้นไป</p>

@@ -95,6 +95,8 @@ export type LinePoint = {
   actualDate: string | null
   remarks: string | null
   photoUrls: string[]
+  /** ช่อง Link รูป 1–5 (ลิงก์ + รูปในระบบ) — มีเฉพาะในรายการ · BE รุ่นเก่าไม่ส่งมา */
+  photos?: string[]
   doneUrl: string | null
   doneLink: string | null
   before: number
@@ -137,6 +139,15 @@ export type LineFilters = {
 }
 
 const clean = (f: object) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== '' && v !== undefined && v !== null))
+
+/** วันที่-เวลาแบบชีต "28/8/2026, 11:38:50" (เวลาไทย) */
+export function sheetStamp(iso: string): string {
+  const t = new Date(new Date(iso).getTime() + 7 * 3600_000)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${t.getUTCDate()}/${t.getUTCMonth() + 1}/${t.getUTCFullYear()}, ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`
+}
+/** 2026-09-24 → 24/9/2026 */
+export const sheetDate = (d: string | null) => (d ? d.split('-').map(Number).reverse().join('/') : '')
 
 export const pointCode = (p: { phase: string; no: number; seqNo: number }) => `${p.phase}-${p.no}/${p.seqNo}`
 export const lineMediaUrl = (src: string) => `${apiBaseUrl}${src}`

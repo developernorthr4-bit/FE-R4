@@ -102,7 +102,7 @@ onMounted(load)
         <div v-for="f in facts" :key="f.k"><dt class="text-xs opacity-60">{{ f.k }}</dt><dd class="break-words">{{ f.v }}</dd></div>
       </dl>
       <LineMap v-if="mapPoints.length" class="mb-4" :points="mapPoints" @open="(pid) => router.push(`/line-survey/points/${pid}`)" />
-      <LinePointTable v-if="points.length" :points="points" hide-route />
+      <LinePointTable v-if="points.length" :points="points" />
       <p v-else class="text-sm opacity-70">ยังไม่มีจุดแก้ไขที่คุณมองเห็นในเส้นทางนี้</p>
       <p v-if="hidden > 0" class="mt-2 text-xs opacity-70">ยอดข้างบนนับรวมอีก {{ hidden }} จุดที่ไม่ได้แสดงในตาราง (คุณไม่มีสิทธิ์เห็น)</p>
     </template>
