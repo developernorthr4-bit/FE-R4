@@ -60,9 +60,9 @@ watch(filters, () => { clearTimeout(timer); timer = setTimeout(load, 300) })
 
 <template>
   <AppLayout>
-    <PageHeader title="งานแก้ไขแนวสาย OLT" description="เส้นทาง OLT → Uplink ที่เข้าสำรวจ และยอดจุดที่ต้องแก้">
+    <PageHeader title="เส้นทาง OLT → Uplink" description="เส้นทาง OLT → Uplink ที่เข้าสำรวจ และยอดจุดที่ต้องแก้">
       <template #actions>
-        <RouterLink to="/line-survey/points" class="btn btn-ghost btn-sm">จุดแก้ไขทั้งหมด</RouterLink>
+        <RouterLink to="/line-survey" class="btn btn-ghost btn-sm">จุดแก้ไขทั้งหมด</RouterLink>
         <button type="button" class="btn btn-sm" :disabled="exporting || !rows.length" data-testid="line-export" @click="doExport">
           <span v-if="exporting" class="loading loading-spinner loading-xs" />ส่งออก Excel
         </button>

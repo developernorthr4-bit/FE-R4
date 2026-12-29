@@ -63,7 +63,7 @@ const doExport = () => run(() => exportLine({ routeId: id }), 'ส่งออ�
 const remove = () => run(async () => {
   await deleteLineRoute(id)
   useFlashStore().set(`ลบเส้นทาง ${route.value?.phase}-${route.value?.no} แล้ว`)
-  await router.push('/line-survey')
+  await router.push('/line-survey/routes')
 }, 'ลบไม่สำเร็จ')
 
 onMounted(load)
@@ -73,7 +73,7 @@ onMounted(load)
   <AppLayout>
     <PageHeader :title="route ? `เส้นทาง ${route.phase}-${route.no}` : 'เส้นทาง'" :description="route ? `${route.oltName} → ${route.uplinkSite ?? '—'}` : ''">
       <template #actions>
-        <RouterLink to="/line-survey" class="btn btn-ghost btn-sm">กลับรายการ</RouterLink>
+        <RouterLink to="/line-survey/routes" class="btn btn-ghost btn-sm">รายการเส้นทาง</RouterLink>
         <template v-if="route">
           <button type="button" class="btn btn-sm" :disabled="busy" @click="doExport">ส่งออก Excel</button>
           <button v-if="canManage" type="button" class="btn btn-sm" @click="editing = true">แก้เส้นทาง</button>

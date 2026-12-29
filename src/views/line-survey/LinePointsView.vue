@@ -71,10 +71,11 @@ watch(filters, () => { clearTimeout(timer); timer = setTimeout(() => { offset.va
 
 <template>
   <AppLayout>
-    <PageHeader title="จุดแก้ไขแนวสาย" description="ทุกจุดที่ต้องแก้ แยกตามสถานะ">
+    <PageHeader title="งานแก้ไขแนวสาย OLT" description="จุดแก้ไขที่ลงไว้ทั้งหมด">
       <template #actions>
-        <RouterLink to="/line-survey" class="btn btn-ghost btn-sm">เส้นทาง</RouterLink>
+        <RouterLink to="/line-survey/routes" class="btn btn-ghost btn-sm">เส้นทาง</RouterLink>
         <button type="button" class="btn btn-sm" :disabled="exporting || !total" @click="doExport"><span v-if="exporting" class="loading loading-spinner loading-xs" />ส่งออก Excel ตามที่กรอง</button>
+        <RouterLink v-if="meta?.can.routes" to="/line-survey/import" class="btn btn-sm">นำเข้า Excel</RouterLink>
         <RouterLink to="/line-survey/points/new" class="btn btn-primary btn-sm">เพิ่มจุดแก้ไข</RouterLink>
       </template>
     </PageHeader>

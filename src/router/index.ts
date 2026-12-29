@@ -122,10 +122,11 @@ const router = createRouter({
     { path: '/repairs/:id/edit', name: 'repair-edit', component: () => import('../views/repairs/RepairFormView.vue'), meta: { requiresAuth: true, page: 'repairs', remountOnParams: true } },
 
     // งานแก้ไขแนวสาย OLT → Uplink — จุดเห็นตามบริษัท (BE ตัดสิน) · นำเข้าไฟล์ Admin ขึ้นไป
-    { path: '/line-survey', name: 'line-survey', component: () => import('../views/line-survey/LineRoutesView.vue'), meta: { requiresAuth: true, page: 'line-survey' } },
+    { path: '/line-survey', name: 'line-survey', component: () => import('../views/line-survey/LinePointsView.vue'), meta: { requiresAuth: true, page: 'line-survey' } },
     { path: '/line-survey/import', name: 'line-import', component: () => import('../views/line-survey/LineImportView.vue'), meta: { requiresAuth: true, page: 'line-survey', action: 'line-survey.routes' } },
+    { path: '/line-survey/routes', name: 'line-routes', component: () => import('../views/line-survey/LineRoutesView.vue'), meta: { requiresAuth: true, page: 'line-survey' } },
     { path: '/line-survey/routes/:id', name: 'line-route', component: () => import('../views/line-survey/LineRouteView.vue'), meta: { requiresAuth: true, page: 'line-survey', remountOnParams: true } },
-    { path: '/line-survey/points', name: 'line-points', component: () => import('../views/line-survey/LinePointsView.vue'), meta: { requiresAuth: true, page: 'line-survey' } },
+    { path: '/line-survey/points', redirect: '/line-survey' },
     { path: '/line-survey/points/new', name: 'line-point-new', component: () => import('../views/line-survey/LinePointView.vue'), meta: { requiresAuth: true, page: 'line-survey', remountOnParams: true } },
     { path: '/line-survey/points/:id', name: 'line-point', component: () => import('../views/line-survey/LinePointView.vue'), meta: { requiresAuth: true, page: 'line-survey', remountOnParams: true } },
 

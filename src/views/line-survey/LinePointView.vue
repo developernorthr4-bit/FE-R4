@@ -204,7 +204,7 @@ async function removePoint() {
   try {
     await deleteLinePoint(id.value)
     flash.set(`ลบจุด ${pointCode(point.value)} แล้ว`)
-    await router.push('/line-survey/points')
+    await router.push('/line-survey')
   } catch (err) {
     error.value = errorMessage(err, 'ลบไม่สำเร็จ')
   } finally {
@@ -237,7 +237,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
     <PageHeader :title="point ? `จุดแก้ไข ${pointCode(point)}` : id ? 'จุดแก้ไข' : 'เพิ่มจุดแก้ไข'" :description="point ? `${point.oltName} → ${point.uplinkSite ?? '—'}` : ''">
       <template #actions>
         <RouterLink v-if="point" :to="`/line-survey/routes/${point.routeId}`" class="btn btn-ghost btn-sm">ดูเส้นทาง</RouterLink>
-        <RouterLink to="/line-survey/points" class="btn btn-ghost btn-sm">จุดทั้งหมด</RouterLink>
+        <RouterLink to="/line-survey" class="btn btn-ghost btn-sm">จุดทั้งหมด</RouterLink>
         <template v-if="detail?.can.delete">
           <button v-if="!confirming" type="button" class="btn btn-ghost btn-sm text-error" @click="confirming = true">ลบจุด</button>
           <button v-else type="button" class="btn btn-error btn-sm" :disabled="busy || up.busy.value" @click="removePoint">ยืนยันลบจุดและรูปทั้งหมด</button>
