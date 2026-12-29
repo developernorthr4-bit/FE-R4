@@ -1,0 +1,256 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import AppLayout from '@/components/layout/AppLayout.vue'
+import PageHeader from '@/components/layout/PageHeader.vue'
+import LineMap from '@/components/line-survey/LineMap.vue'
+import LinePhotos from '@/components/line-survey/LinePhotos.vue'
+import { useLineUploads } from '@/components/line-survey/useLineUploads'
+import { errorMessage } from '@/lib/api'
+import { formatDateTime, todayLocal } from '@/lib/format'
+import {
+  createLinePoint, deleteLineMedia, deleteLinePoint, getLineMeta, getLinePoint, LINE_STATUS_BADGE, LINE_STATUS_LABEL, listLineRoutes, pointCode, updateLinePoint,
+  type LineDetail, type LineMedia, type LineMeta, type LinePointInput, type LineRoute,
+} from '@/services/line-survey.api'
+import { formatLatLng, parseLatLng } from '@/services/repairs.api'
+import { useAuthStore } from '@/stores/auth'
+import { useFlashStore } from '@/stores/flash'
+
+/**
+ * จุดแก้ไข 1 จุด — เพิ่มใหม่ (/points/new) และดู/แก้ (/points/:id)
+ * ต้องบันทึกจุดก่อนถึงจะเพิ่มรูปได้ (รูปต้องมีจุดให้เกาะ) · ปิดงาน = ใส่ Actual + รูปหลังแก้ (หรือลิงก์)
+ */
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const flash = useFlashStore()
+
+const id = ref<string | null>(route.name === 'line-point-new' ? null : String(route.params.id))
+/** id ของจุดใหม่ออกครั้งเดียวต่อหน้า — กดบันทึกซ้ำตอนเน็ตหลุดไม่เกิดจุดซ้ำ */
+const newId = crypto.randomUUID()
+const meta = ref<LineMeta | null>(null)
+const routes = ref<LineRoute[]>([])
+const detail = ref<LineDetail | null>(null)
+const loading = ref(true)
+const busy = ref(false)
+const gpsBusy = ref(false)
+const confirming = ref(false)
+const error = ref<string | null>(null)
+const notice = ref<string | null>(null)
+
+const form = reactive({ routeText: '', solutionId: '' as number | '', distanceM: '' as number | '', detail: '', coord: '', planDate: '', actualDate: '', doneUrl: '', remarks: '' })
+const today = todayLocal()
+
+const point = computed(() => detail.value?.point ?? null)
+const canEdit = computed(() => (id.value ? detail.value?.can.edit ?? false : true))
+const canPlan = computed(() => canEdit.value && auth.canDo('line-survey.manage-any'))
+const driveReady = computed(() => detail.value?.driveReady ?? meta.value?.driveReady ?? false)
+
+const routeLabel = (r: LineRoute) => `${r.phase}-${r.no} · ${r.oltName} → ${r.uplinkSite ?? '—'}`
+/** รับทั้งที่เลือกจากรายการ และพิมพ์แค่ "86" / "P1-86" (เลขซ้ำหลายเฟสต้องพิมพ์เฟสด้วย) */
+const picked = computed<LineRoute | null>(() => {
+  const t = form.routeText.trim().toUpperCase()
+  if (!t) return null
+  const code = t.split(' ')[0]!
+  const hits = routes.value.filter((r) => `${r.phase}-${r.no}` === code || String(r.no) === code)
+  return hits.length === 1 ? hits[0]! : null
+})
+const coord = computed(() => parseLatLng(form.coord))
+const pin = computed(() => (coord.value && typeof coord.value === 'object' ? coord.value : null))
+const missing = computed(() => {
+  const p = point.value
+  if (!p || p.status === 'done') return null
+  const need = [!p.actualDate && 'วันที่แก้เสร็จ (Actual)', !p.after && !p.doneUrl && 'รูปหลังแก้ หรือลิงก์แก้เสร็จ'].filter(Boolean)
+  return need.length ? `จะเป็น "เสร็จ" เมื่อมี ${need.join(' และ ')}` : null
+})
+
+function apply(d: LineDetail, fill: boolean) {
+  detail.value = d
+  if (!fill) return
+  const p = d.point
+  const r = routes.value.find((x) => x.id === p.routeId)
+  Object.assign(form, {
+    routeText: r ? routeLabel(r) : `${p.phase}-${p.no}`, solutionId: p.solutionId, distanceM: p.distanceM, detail: p.detail ?? '', coord: formatLatLng(p.lat, p.lng),
+    planDate: p.planDate ?? '', actualDate: p.actualDate ?? '', doneUrl: p.doneUrl ?? '', remarks: p.remarks ?? '',
+  })
+}
+
+// รูปขึ้นเสร็จ: อัปเดตสถานะ/รูป แต่ไม่ทับช่องที่กำลังพิมพ์อยู่
+const up = useLineUploads(id, (d) => apply(d, false))
+const mediaOf = (k: 'before' | 'after') => (detail.value?.media ?? []).filter((m) => m.kind === k)
+const uploadsOf = (k: 'before' | 'after') => up.items.value.filter((u) => u.kind === k)
+const canRemove = (m: LineMedia) => canEdit.value || (m.status === 'pending' && m.uploadedBy === auth.user?.id)
+
+async function load() {
+  loading.value = true
+  error.value = null
+  try {
+    const [m, rs, d] = await Promise.all([getLineMeta(), listLineRoutes(), id.value ? getLinePoint(id.value) : Promise.resolve(null)])
+    meta.value = m
+    routes.value = rs
+    if (d) apply(d, true)
+    else {
+      const r = rs.find((x) => x.id === route.query.route)
+      if (r) form.routeText = routeLabel(r)
+    }
+  } catch (err) {
+    error.value = errorMessage(err, 'โหลดข้อมูลไม่สำเร็จ')
+  } finally {
+    loading.value = false
+  }
+}
+
+function useGps() {
+  if (!('geolocation' in navigator)) { error.value = 'เบราว์เซอร์นี้หาตำแหน่งไม่ได้ — ปักหมุดหรือพิมพ์พิกัดเอง'; return }
+  gpsBusy.value = true
+  navigator.geolocation.getCurrentPosition(
+    (p) => { form.coord = formatLatLng(p.coords.latitude, p.coords.longitude); gpsBusy.value = false },
+    () => { error.value = 'หาตำแหน่งไม่ได้ — อนุญาตการเข้าถึงตำแหน่ง หรือปักหมุดเอง'; gpsBusy.value = false },
+    { enableHighAccuracy: true, timeout: 15_000 },
+  )
+}
+
+async function save() {
+  notice.value = null
+  error.value = null
+  if (!picked.value) { error.value = 'เลือกเส้นทางจากรายการ (ถ้าเลขซ้ำหลายเฟส พิมพ์เฟสด้วย เช่น P1-86)'; return }
+  if (form.solutionId === '') { error.value = 'กรุณาเลือก Type Solution'; return }
+  if (form.distanceM === '') { error.value = 'กรุณากรอกระยะ (เมตร)'; return }
+  if (typeof coord.value === 'string') { error.value = coord.value; return }
+  // จุดที่นำเข้าแบบไม่มีพิกัด แก้ช่องอื่นได้โดยยังไม่ใส่พิกัด · จุดใหม่ต้องมี
+  if (!pin.value && !(id.value && point.value?.lat === null)) { error.value = 'ต้องมีพิกัดของจุด — ใช้ GPS หรือแตะบนแผนที่'; return }
+  const input: LinePointInput = {
+    routeId: picked.value.id, solutionId: form.solutionId, distanceM: form.distanceM, detail: form.detail,
+    ...(pin.value ?? {}),
+    ...(canPlan.value ? { planDate: form.planDate || null } : {}),
+    actualDate: form.actualDate || null, doneUrl: form.doneUrl, remarks: form.remarks,
+  }
+  busy.value = true
+  try {
+    if (id.value) {
+      apply(await updateLinePoint(id.value, input), true)
+      notice.value = 'บันทึกแล้ว'
+    } else {
+      const d = await createLinePoint({ ...input, id: newId })
+      flash.set(`บันทึกจุด ${pointCode(d.point)} แล้ว — เพิ่มรูปได้เลย`)
+      await router.replace(`/line-survey/points/${d.point.id}`)
+    }
+  } catch (err) {
+    error.value = errorMessage(err, 'บันทึกไม่สำเร็จ')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removePhoto(m: LineMedia) {
+  if (!id.value) return
+  error.value = null
+  try { apply(await deleteLineMedia(id.value, m.id), false) } catch (err) { error.value = errorMessage(err, 'ลบรูปไม่สำเร็จ') }
+}
+
+async function removePoint() {
+  if (!id.value || !point.value) return
+  busy.value = true
+  try {
+    await deleteLinePoint(id.value)
+    flash.set(`ลบจุด ${pointCode(point.value)} แล้ว`)
+    await router.push('/line-survey/points')
+  } catch (err) {
+    error.value = errorMessage(err, 'ลบไม่สำเร็จ')
+  } finally {
+    busy.value = false
+    confirming.value = false
+  }
+}
+
+const warnUnload = (e: BeforeUnloadEvent) => { if (up.busy.value) e.preventDefault() }
+onBeforeRouteLeave(() => {
+  if (!up.busy.value) return true
+  error.value = 'กำลังอัปโหลดรูปอยู่ — รอให้เสร็จหรือกดทิ้งก่อนออกจากหน้านี้'
+  return false
+})
+onMounted(() => { notice.value = flash.take(); window.addEventListener('beforeunload', warnUnload); void load() })
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnUnload))
+</script>
+
+<template>
+  <AppLayout>
+    <PageHeader :title="point ? `จุดแก้ไข ${pointCode(point)}` : id ? 'จุดแก้ไข' : 'เพิ่มจุดแก้ไข'" :description="point ? `${point.oltName} → ${point.uplinkSite ?? '—'}` : ''">
+      <template #actions>
+        <RouterLink v-if="point" :to="`/line-survey/routes/${point.routeId}`" class="btn btn-ghost btn-sm">ดูเส้นทาง</RouterLink>
+        <RouterLink to="/line-survey/points" class="btn btn-ghost btn-sm">จุดทั้งหมด</RouterLink>
+        <template v-if="detail?.can.delete">
+          <button v-if="!confirming" type="button" class="btn btn-ghost btn-sm text-error" @click="confirming = true">ลบจุด</button>
+          <button v-else type="button" class="btn btn-error btn-sm" :disabled="busy || up.busy.value" @click="removePoint">ยืนยันลบจุดและรูปทั้งหมด</button>
+        </template>
+      </template>
+    </PageHeader>
+
+    <div v-if="notice" role="status" class="alert alert-success mb-4 text-sm"><span>{{ notice }}</span></div>
+    <div v-if="error" role="alert" class="alert alert-error mb-4 text-sm"><span>{{ error }}</span></div>
+    <div v-if="loading" class="mt-10 flex justify-center"><span class="loading loading-spinner loading-lg opacity-60" /></div>
+
+    <div v-else-if="!id || point" class="grid gap-4">
+      <div v-if="point" class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span class="badge" :class="LINE_STATUS_BADGE[point.status]" data-testid="line-point-status">{{ LINE_STATUS_LABEL[point.status] }}</span>
+        <span class="opacity-70">สำรวจ {{ formatDateTime(point.surveyedAt) }} · {{ point.reporterName ?? point.createdByName }} · {{ point.province ?? '—' }} · NNID {{ point.nnid ?? '—' }}</span>
+        <span v-if="missing" class="opacity-70">{{ missing }}</span>
+      </div>
+
+      <form class="card border border-base-300 bg-base-100" @submit.prevent="save">
+        <fieldset :disabled="!canEdit || busy" class="card-body gap-4 p-4">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <label class="flex flex-col gap-1 sm:col-span-3">
+              <span class="text-xs opacity-70">เส้นทาง (Section OLT No.) *</span>
+              <input v-model="form.routeText" list="line-routes" autocomplete="off" placeholder="พิมพ์ No. หรือชื่อ OLT แล้วเลือก" class="input input-bordered w-full" data-testid="line-route-input">
+              <datalist id="line-routes"><option v-for="r in routes" :key="r.id" :value="routeLabel(r)" /></datalist>
+              <span v-if="picked" class="text-xs opacity-70">{{ picked.oltName }} · {{ picked.province ?? '—' }} · NNID {{ picked.nnid ?? '—' }}</span>
+            </label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Type Solution *</span>
+              <select v-model="form.solutionId" class="select select-bordered w-full" data-testid="line-solution"><option value="" disabled>เลือก</option><option v-for="s in meta?.solutions" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">ระยะ (เมตร) *</span><input v-model="form.distanceM" type="number" min="0" step="1" inputmode="numeric" class="input input-bordered w-full" data-testid="line-distance"></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="text-xs opacity-70">รายละเอียด</span><textarea v-model="form.detail" rows="2" maxlength="2000" class="textarea textarea-bordered w-full" /></label>
+
+          <div class="flex flex-col gap-2">
+            <span class="text-xs opacity-70">พิกัด * — กดใช้ตำแหน่งปัจจุบัน แตะบนแผนที่ หรือวางพิกัด / ลิงก์ Google Maps</span>
+            <div class="flex flex-wrap gap-2">
+              <input v-model="form.coord" placeholder="19.856200, 99.805000" aria-label="พิกัด" class="input input-bordered min-w-56 flex-1" data-testid="line-coord">
+              <button type="button" class="btn" :disabled="gpsBusy" @click="useGps"><span v-if="gpsBusy" class="loading loading-spinner loading-xs" />ใช้ตำแหน่งปัจจุบัน</button>
+            </div>
+            <span v-if="typeof coord === 'string'" class="text-xs text-error">{{ coord }}</span>
+            <LineMap :pick="canEdit" :pin="pin" @pick="(c) => (form.coord = formatLatLng(c.lat, c.lng))" />
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Plan แก้</span>
+              <input v-model="form.planDate" type="date" :disabled="!canPlan" class="input input-bordered w-full" data-testid="line-plan">
+              <span v-if="canEdit && !canPlan" class="text-xs opacity-60">ใส่ได้เฉพาะ Editor ขึ้นไป</span></label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Actual (วันที่แก้เสร็จ)</span><input v-model="form.actualDate" type="date" :max="today" class="input input-bordered w-full" data-testid="line-actual"></label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Link แก้เสร็จ (ถ้าไม่ได้อัปรูปหลังแก้ในระบบ)</span><input v-model="form.doneUrl" type="url" placeholder="https://drive.google.com/…" class="input input-bordered w-full"></label>
+            <label class="flex flex-col gap-1"><span class="text-xs opacity-70">Remarks</span><input v-model="form.remarks" maxlength="2000" class="input input-bordered w-full"></label>
+          </div>
+          <a v-if="point?.doneLink" :href="point.doneLink" target="_blank" rel="noopener noreferrer" class="link w-fit text-sm">เปิดรูปแก้เสร็จใน Google Drive</a>
+          <div v-if="canEdit"><button type="submit" class="btn btn-primary" data-testid="line-save"><span v-if="busy" class="loading loading-spinner loading-xs" />{{ id ? 'บันทึก' : 'บันทึก แล้วเพิ่มรูป' }}</button></div>
+          <p v-else class="text-sm opacity-70">ดูได้อย่างเดียว — จุดที่เสร็จแล้วหรือจุดของคนอื่น แก้ได้เฉพาะ Editor ขึ้นไป</p>
+        </fieldset>
+      </form>
+
+      <template v-if="point">
+        <div v-if="!driveReady" role="alert" class="alert alert-warning text-sm"><span>ยังไม่ได้เชื่อม Google Drive — ยังอัปโหลดรูปไม่ได้ (แจ้งผู้ดูแลระบบ)</span></div>
+        <LinePhotos
+          title="รูปจุดที่เจอ" hint="ออกในช่อง Link รูป 1–5 ของไฟล์ Excel · รูปเปิดได้ทุกคนที่มีลิงก์"
+          :media="mediaOf('before')" :links="point.photoUrls" :uploads="uploadsOf('before')" :max="meta?.photoMax ?? 5"
+          :can-add="canEdit && driveReady" :can-remove="canRemove"
+          @add="(f) => up.add('before', f)" @remove="removePhoto" @retry="up.retry" @cancel="up.cancel"
+        />
+        <LinePhotos
+          title="รูปหลังแก้" hint="ออกเป็นลิงก์โฟลเดอร์ในช่อง Link แก้เสร็จ · รูปเปิดได้ทุกคนที่มีลิงก์"
+          :media="mediaOf('after')" :uploads="uploadsOf('after')" :max="meta?.afterMax ?? 10"
+          :can-add="(detail?.can.addAfter ?? false) && driveReady" :can-remove="canRemove"
+          @add="(f) => up.add('after', f)" @remove="removePhoto" @retry="up.retry" @cancel="up.cancel"
+        />
+      </template>
+    </div>
+  </AppLayout>
+</template>
